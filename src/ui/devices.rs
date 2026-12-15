@@ -9,8 +9,8 @@ use crate::config::MirrorConfig;
 use crate::scrcpy_mgr::ScrcpyManager;
 use eframe::egui::{self, Color32, CornerRadius, RichText, Sense, Vec2};
 use egui_phosphor::regular::{
-    ARROW_CLOCKWISE, ARROW_LEFT, CAMERA, DEVICE_MOBILE, HOUSE, PLAY, POWER, SPEAKER_HIGH,
-    SPEAKER_LOW, SQUARES_FOUR, STOP, SUN, WIFI_HIGH,
+    ARROW_CLOCKWISE, ARROW_LEFT, CAMERA, CLIPBOARD_TEXT, DEVICE_MOBILE, HOUSE, PLAY, POWER,
+    SPEAKER_HIGH, SPEAKER_LOW, SQUARES_FOUR, STOP, SUN, WIFI_HIGH,
 };
 
 /// Context passed into the Devices tab for dispatching background ADB actions.
@@ -237,6 +237,15 @@ fn render_quick_controls(ui: &mut egui::Ui, serial: &str, ctx: &mut DevicesTabCt
                     adb::take_screenshot(&ser).map(|p| format!("Saved: {}", p.display()))
                 }));
             }
+
+            if action_chip(ui, &format!("{CLIPBOARD_TEXT} Paste PC")).clicked() {
+                let ser = serial.to_string();
+                (ctx.on_status)("Pasting PC clipboard to phone...".to_string(), false);
+                (ctx.on_bg)(Box::new(move || {
+                    let clip = adb::read_pc_clipboard()?;
+                    adb::send_text(&ser, &clip).map(|()| "Clipboard sent to device".to_string())
+                }));
+            }
         });
 
         ui.add_space(12.0);
@@ -259,8 +268,8 @@ fn render_quick_controls(ui: &mut egui::Ui, serial: &str, ctx: &mut DevicesTabCt
         if styled_input_row(
             ui,
             ctx.url_input,
-            "https://example.com — open URL on phone browser...",
-            "Open URL",
+            "https://... or myapp://... — open URL / Deep Link",
+            "Open URI",
         ) && !ctx.url_input.trim().is_empty()
         {
             let url = ctx.url_input.clone();

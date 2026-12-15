@@ -6,7 +6,7 @@ use super::widgets::{badge, card_frame, pill_choice, primary_btn, section_title,
 use crate::BgJob;
 use crate::logcat::{self, LogLevel, LogcatManager};
 use eframe::egui::{self, Color32, CornerRadius, RichText, Stroke};
-use egui_phosphor::regular::{CROSSHAIR, PLAY, STOP, TRASH};
+use egui_phosphor::regular::{COPY, CROSSHAIR, FLOPPY_DISK, PLAY, STOP, TRASH};
 
 pub struct LogcatTabCtx<'a> {
     pub selected_serial: Option<&'a str>,
@@ -57,6 +57,29 @@ fn render_header(ui: &mut egui::Ui, ctx: &mut LogcatTabCtx<'_>) {
 
             if subtle_btn(ui, &format!("{TRASH} Clear")).clicked() {
                 ctx.logcat.clear();
+            }
+
+            if subtle_btn(ui, &format!("{COPY} Copy")).clicked() {
+                let filtered = visible_entries(ctx);
+                let count = filtered.len();
+                let joined = filtered
+                    .into_iter()
+                    .map(|e| e.raw.as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                ui.ctx().copy_text(joined);
+                (ctx.on_status)(format!("Copied {count} log lines"), false);
+            }
+
+            if subtle_btn(ui, &format!("{FLOPPY_DISK} Save")).clicked() {
+                let dump: Vec<String> = visible_entries(ctx)
+                    .into_iter()
+                    .map(|e| e.raw.clone())
+                    .collect();
+                let pkg = ctx.package_filter.clone();
+                (ctx.on_bg)(Box::new(move || {
+                    logcat::export_logs(&dump, &pkg).map(|p| format!("Saved log: {}", p.display()))
+                }));
             }
 
             if let Some(ser) = ctx.selected_serial
@@ -112,10 +135,31 @@ fn render_filters_card(ui: &mut egui::Ui, ctx: &mut LogcatTabCtx<'_>) {
     });
 }
 
-fn render_console(ui: &mut egui::Ui, ctx: &LogcatTabCtx<'_>) {
+fn visible_entries<'a>(ctx: &'a LogcatTabCtx<'_>) -> Vec<&'a logcat::LogEntry> {
     let pkg = ctx.package_filter.trim().to_lowercase();
     let needle = ctx.search_filter.trim().to_lowercase();
     let no_pid_filter = ctx.logcat.active_pid.is_none();
+
+    ctx.logcat
+        .entries
+        .iter()
+        .filter(|entry| {
+            if entry.level < *ctx.min_level {
+                return false;
+            }
+            if no_pid_filter && !pkg.is_empty() && !entry.raw.to_lowercase().contains(&pkg) {
+                return false;
+            }
+            if !needle.is_empty() && !entry.raw.to_lowercase().contains(&needle) {
+                return false;
+            }
+            true
+        })
+        .collect()
+}
+
+fn render_console(ui: &mut egui::Ui, ctx: &LogcatTabCtx<'_>) {
+    let filtered = visible_entries(ctx);
 
     egui::Frame::new()
         .fill(BG_INPUT)
@@ -131,19 +175,7 @@ fn render_console(ui: &mut egui::Ui, ctx: &LogcatTabCtx<'_>) {
                 .stick_to_bottom(*ctx.auto_scroll)
                 .show(ui, |ui| {
                     ui.set_min_width(ui.available_width());
-                    let mut shown = 0usize;
-                    for entry in &ctx.logcat.entries {
-                        if entry.level < *ctx.min_level {
-                            continue;
-                        }
-                        if no_pid_filter && !pkg.is_empty() && !entry.raw.to_lowercase().contains(&pkg)
-                        {
-                            continue;
-                        }
-                        if !needle.is_empty() && !entry.raw.to_lowercase().contains(&needle) {
-                            continue;
-                        }
-                        shown += 1;
+                    for entry in &filtered {
                         let color = level_color(entry.level);
                         ui.label(
                             RichText::new(&entry.raw)
@@ -153,7 +185,7 @@ fn render_console(ui: &mut egui::Ui, ctx: &LogcatTabCtx<'_>) {
                         );
                     }
 
-                    if shown == 0 {
+                    if filtered.is_empty() {
                         let msg = if ctx.logcat.is_streaming() {
                             "Waiting for matching log lines..."
                         } else {

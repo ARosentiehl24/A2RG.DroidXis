@@ -1,3 +1,4 @@
+pub mod apps;
 pub mod devices;
 pub mod logcat;
 pub mod stream;

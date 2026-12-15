@@ -187,6 +187,41 @@ impl Drop for LogcatManager {
     }
 }
 
+/// Exports formatted logcat lines to `~/Documents/DroidXis_<pkg>_<ts>.log`.
+pub fn export_logs(lines: &[String], package: &str) -> Result<std::path::PathBuf, DroidXisError> {
+    let docs = std::env::var_os("HOME").map_or_else(
+        || std::path::PathBuf::from("/tmp"),
+        |h| std::path::PathBuf::from(h).join("Documents"),
+    );
+    let _ = std::fs::create_dir_all(&docs);
+
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let slug = if package.trim().is_empty() {
+        "all".to_string()
+    } else {
+        package
+            .trim()
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '.' || c == '_' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect()
+    };
+    let dest = docs.join(format!("DroidXis_{slug}_{ts}.log"));
+    let body = lines.join("\n");
+    std::fs::write(&dest, body).map_err(|source| DroidXisError::FileWrite {
+        path: dest.display().to_string(),
+        source,
+    })?;
+    Ok(dest)
+}
+
 /// Resolves the current PID of `package` via `adb shell pidof -s <package>`.
 #[must_use]
 pub fn resolve_package_pid(serial: &str, package: &str) -> Option<String> {

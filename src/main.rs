@@ -2,6 +2,7 @@
 
 mod adb;
 mod config;
+mod dev_tools;
 mod error;
 mod logcat;
 mod scrcpy_mgr;
@@ -9,13 +10,15 @@ mod ui;
 
 use adb::DeviceInfo;
 use config::MirrorConfig;
+use dev_tools::ReverseRule;
 use eframe::egui::{self, Color32, CornerRadius, RichText, Stroke, Vec2};
-use egui_phosphor::regular::{DEVICE_MOBILE, SLIDERS, TERMINAL_WINDOW, WIFI_HIGH};
+use egui_phosphor::regular::{DEVICE_MOBILE, PACKAGE, SLIDERS, TERMINAL_WINDOW, WIFI_HIGH};
 use error::DroidXisError;
 use logcat::{LogLevel, LogcatManager};
 use scrcpy_mgr::ScrcpyManager;
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
+use ui::apps::DevTabCtx;
 use ui::devices::DevicesTabCtx;
 use ui::logcat::LogcatTabCtx;
 use ui::theme::{
@@ -29,6 +32,7 @@ pub type BgJob = Box<dyn FnOnce() -> Result<String, DroidXisError> + Send>;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum NavTab {
     Devices,
+    DevTools,
     Logcat,
     Stream,
     Wireless,
@@ -36,6 +40,7 @@ enum NavTab {
 
 enum BgResult {
     Devices(Result<Vec<DeviceInfo>, DroidXisError>),
+    DevData(Result<(Vec<String>, Vec<ReverseRule>), DroidXisError>),
     ActionStatus(Result<String, DroidXisError>),
 }
 
@@ -58,6 +63,13 @@ struct DroidXisApp {
     log_search: String,
     log_level: LogLevel,
     log_auto_scroll: bool,
+    user_packages: Vec<String>,
+    app_filter: String,
+    reverse_rules: Vec<ReverseRule>,
+    reverse_port_input: String,
+    dev_show_taps: bool,
+    dev_layout_bounds: bool,
+    dev_dark_mode: bool,
     rx: Receiver<BgResult>,
     tx: mpsc::Sender<BgResult>,
     last_poll: Instant,
@@ -91,6 +103,13 @@ impl DroidXisApp {
             log_search: String::new(),
             log_level: LogLevel::Debug,
             log_auto_scroll: true,
+            user_packages: Vec::new(),
+            app_filter: String::new(),
+            reverse_rules: Vec::new(),
+            reverse_port_input: "3000".to_string(),
+            dev_show_taps: false,
+            dev_layout_bounds: false,
+            dev_dark_mode: true,
             rx,
             tx,
             last_poll: Instant::now()
@@ -116,6 +135,21 @@ impl DroidXisApp {
         let tx = self.tx.clone();
         std::thread::spawn(move || {
             let _ = tx.send(BgResult::Devices(adb::list_devices()));
+        });
+    }
+
+    fn trigger_dev_refresh(&self) {
+        let Some(serial) = self.selected_serial.clone() else {
+            return;
+        };
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let res = (|| {
+                let pkgs = dev_tools::list_user_packages(&serial)?;
+                let rules = dev_tools::list_reverse_ports(&serial)?;
+                Ok((pkgs, rules))
+            })();
+            let _ = tx.send(BgResult::DevData(res));
         });
     }
 
@@ -169,12 +203,23 @@ impl DroidXisApp {
                     self.is_polling = false;
                     match res {
                         Ok(list) => {
+                            let prev = self.selected_serial.clone();
                             self.devices = list;
                             self.ensure_selection();
+                            if self.selected_serial != prev {
+                                self.trigger_dev_refresh();
+                            }
                         }
                         Err(err) => self.set_status(err.to_string(), true),
                     }
                 }
+                BgResult::DevData(res) => match res {
+                    Ok((pkgs, rules)) => {
+                        self.user_packages = pkgs;
+                        self.reverse_rules = rules;
+                    }
+                    Err(err) => self.set_status(err.to_string(), true),
+                },
                 BgResult::ActionStatus(res) => match res {
                     Ok(msg) => {
                         if let Some(pkg) = msg.strip_prefix("PKG:") {
@@ -183,6 +228,7 @@ impl DroidXisApp {
                         } else {
                             self.set_status(msg, false);
                             self.trigger_device_refresh();
+                            self.trigger_dev_refresh();
                         }
                     }
                     Err(err) => self.set_status(err.to_string(), true),
@@ -257,6 +303,13 @@ impl DroidXisApp {
                 nav_item(
                     ui,
                     &mut self.tab,
+                    NavTab::DevTools,
+                    &format!("{PACKAGE}  Apps & Dev"),
+                );
+                ui.add_space(4.0);
+                nav_item(
+                    ui,
+                    &mut self.tab,
                     NavTab::Logcat,
                     &format!("{TERMINAL_WINDOW}  Logcat"),
                 );
@@ -320,6 +373,7 @@ impl DroidXisApp {
         let tx = self.tx.clone();
         let mut status_out: Option<(String, bool)> = None;
         let mut refresh_requested = false;
+        let mut dev_refresh_requested = false;
 
         egui::CentralPanel::default()
             .frame(
@@ -353,6 +407,23 @@ impl DroidXisApp {
                             };
                             ui::devices::render(ui, &mut dctx);
                         }
+                        NavTab::DevTools => {
+                            let mut on_refresh_dev = || dev_refresh_requested = true;
+                            let mut actx = DevTabCtx {
+                                selected_serial: self.selected_serial.as_deref(),
+                                packages: &self.user_packages,
+                                package_filter: &mut self.app_filter,
+                                reverse_rules: &self.reverse_rules,
+                                reverse_port_input: &mut self.reverse_port_input,
+                                show_taps: &mut self.dev_show_taps,
+                                layout_bounds: &mut self.dev_layout_bounds,
+                                dark_mode: &mut self.dev_dark_mode,
+                                on_refresh_dev: &mut on_refresh_dev,
+                                on_status: &mut on_status,
+                                on_bg: &mut on_bg,
+                            };
+                            ui::apps::render(ui, &mut actx);
+                        }
                         NavTab::Logcat => {
                             let mut lctx = LogcatTabCtx {
                                 selected_serial: self.selected_serial.as_deref(),
@@ -384,6 +455,9 @@ impl DroidXisApp {
         }
         if refresh_requested {
             self.trigger_device_refresh();
+        }
+        if dev_refresh_requested {
+            self.trigger_dev_refresh();
         }
     }
 }

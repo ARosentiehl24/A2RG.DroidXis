@@ -294,12 +294,32 @@ pub fn send_text(serial: &str, text: &str) -> Result<(), DroidXisError> {
     }
 }
 
-/// Opens a URL in the default browser on the Android device.
+/// Reads plain text from the desktop clipboard (`wl-paste` on Wayland, `xclip` on X11).
+pub fn read_pc_clipboard() -> Result<String, DroidXisError> {
+    if let Ok(out) = Command::new("wl-paste").arg("--no-newline").output()
+        && out.status.success()
+    {
+        return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
+    }
+    if let Ok(out) = Command::new("xclip")
+        .args(["-o", "-selection", "clipboard"])
+        .output()
+        && out.status.success()
+    {
+        return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
+    }
+    Err(DroidXisError::CommandFailed {
+        cmd: "clipboard",
+        detail: "install wl-clipboard or xclip to paste from PC".to_string(),
+    })
+}
+
+/// Opens a URL or Android Deep Link (e.g. `https://...` or `myapp://...`) on the device.
 pub fn open_url(serial: &str, url: &str) -> Result<String, DroidXisError> {
     let trimmed = url.trim();
-    if !trimmed.starts_with("http://") && !trimmed.starts_with("https://") {
+    if !trimmed.contains("://") {
         return Err(DroidXisError::InvalidInput(
-            "URL must start with http:// or https://".to_string(),
+            "URI must include a scheme (e.g. https:// or myapp://)".to_string(),
         ));
     }
     let out = Command::new("adb")
