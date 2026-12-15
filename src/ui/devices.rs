@@ -7,7 +7,7 @@ use crate::BgJob;
 use crate::adb::{self, DeviceInfo};
 use crate::config::MirrorConfig;
 use crate::scrcpy_mgr::ScrcpyManager;
-use eframe::egui::{self, Color32, CornerRadius, RichText, Sense, Vec2};
+use eframe::egui::{self, Color32, CornerRadius, RichText, Vec2};
 use egui_phosphor::regular::{
     ARROW_CLOCKWISE, ARROW_LEFT, CAMERA, CLIPBOARD_TEXT, DEVICE_MOBILE, HOUSE, PLAY, POWER,
     SPEAKER_HIGH, SPEAKER_LOW, SQUARES_FOUR, STOP, SUN, WIFI_HIGH,
@@ -88,7 +88,7 @@ fn render_device_card(ui: &mut egui::Ui, dev: &DeviceInfo, ctx: &mut DevicesTabC
     let is_running = ctx.scrcpy.is_running(&dev.serial);
     let online = dev.state == "device";
 
-    let resp = card_frame(is_selected).show(ui, |ui| {
+    card_frame(is_selected).show(ui, |ui| {
         ui.set_min_width(ui.available_width());
         ui.horizontal(|ui| {
             let (tile_bg, glyph_color) = if is_running {
@@ -109,12 +109,18 @@ fn render_device_card(ui: &mut egui::Ui, dev: &DeviceInfo, ctx: &mut DevicesTabC
             ui.add_space(6.0);
             ui.vertical(|ui| {
                 ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new(dev.display_name())
-                            .size(15.5)
-                            .strong()
-                            .color(TEXT_PRIMARY),
-                    );
+                    if ui
+                        .selectable_label(
+                            is_selected,
+                            RichText::new(dev.display_name())
+                                .size(15.5)
+                                .strong()
+                                .color(TEXT_PRIMARY),
+                        )
+                        .clicked()
+                    {
+                        *ctx.selected_serial = Some(dev.serial.clone());
+                    }
                     badge(
                         ui,
                         if dev.is_wireless { "Wi-Fi" } else { "USB" },
@@ -158,10 +164,6 @@ fn render_device_card(ui: &mut egui::Ui, dev: &DeviceInfo, ctx: &mut DevicesTabC
             battery_bar(ui, bat);
         }
     });
-
-    if resp.response.interact(Sense::click()).clicked() {
-        *ctx.selected_serial = Some(dev.serial.clone());
-    }
 }
 
 fn render_device_actions(
