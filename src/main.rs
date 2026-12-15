@@ -3,6 +3,7 @@
 mod adb;
 mod config;
 mod error;
+mod logcat;
 mod scrcpy_mgr;
 mod ui;
 
@@ -10,10 +11,12 @@ use adb::DeviceInfo;
 use config::MirrorConfig;
 use eframe::egui::{self, Color32, CornerRadius, RichText, Stroke, Vec2};
 use error::DroidXisError;
+use logcat::{LogLevel, LogcatManager};
 use scrcpy_mgr::ScrcpyManager;
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 use ui::devices::DevicesTabCtx;
+use ui::logcat::LogcatTabCtx;
 use ui::theme::{
     ACCENT_CYAN, ACCENT_GREEN, ACCENT_RED, BG_MAIN, BG_SIDEBAR, BORDER_SUBTLE, TEXT_MUTED,
     TEXT_PRIMARY, apply_theme,
@@ -25,6 +28,7 @@ pub type BgJob = Box<dyn FnOnce() -> Result<String, DroidXisError> + Send>;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum NavTab {
     Devices,
+    Logcat,
     Stream,
     Wireless,
 }
@@ -41,6 +45,7 @@ struct DroidXisApp {
     devices: Vec<DeviceInfo>,
     selected_serial: Option<String>,
     scrcpy: ScrcpyManager,
+    logcat: LogcatManager,
     adb_ok: bool,
     scrcpy_ok: bool,
     status_msg: String,
@@ -48,6 +53,10 @@ struct DroidXisApp {
     text_input: String,
     url_input: String,
     manual_ip: String,
+    log_package: String,
+    log_search: String,
+    log_level: LogLevel,
+    log_auto_scroll: bool,
     rx: Receiver<BgResult>,
     tx: mpsc::Sender<BgResult>,
     last_poll: Instant,
@@ -65,6 +74,7 @@ impl DroidXisApp {
             devices: Vec::new(),
             selected_serial: None,
             scrcpy: ScrcpyManager::default(),
+            logcat: LogcatManager::default(),
             adb_ok,
             scrcpy_ok,
             status_msg: if adb_ok && scrcpy_ok {
@@ -76,6 +86,10 @@ impl DroidXisApp {
             text_input: String::new(),
             url_input: String::new(),
             manual_ip: String::new(),
+            log_package: String::new(),
+            log_search: String::new(),
+            log_level: LogLevel::Debug,
+            log_auto_scroll: true,
             rx,
             tx,
             last_poll: Instant::now()
@@ -139,6 +153,7 @@ impl DroidXisApp {
     }
 
     fn drain_background(&mut self) {
+        self.logcat.poll();
         for (serial, code) in self.scrcpy.poll_exited() {
             let msg = match code {
                 Some(0) | None => format!("Mirroring closed ({serial})"),
@@ -161,8 +176,13 @@ impl DroidXisApp {
                 }
                 BgResult::ActionStatus(res) => match res {
                     Ok(msg) => {
-                        self.set_status(msg, false);
-                        self.trigger_device_refresh();
+                        if let Some(pkg) = msg.strip_prefix("PKG:") {
+                            self.log_package = pkg.to_string();
+                            self.set_status(format!("Detected foreground app: {pkg}"), false);
+                        } else {
+                            self.set_status(msg, false);
+                            self.trigger_device_refresh();
+                        }
                     }
                     Err(err) => self.set_status(err.to_string(), true),
                 },
@@ -227,6 +247,8 @@ impl DroidXisApp {
                 ui.add_space(18.0);
 
                 nav_item(ui, &mut self.tab, NavTab::Devices, "📱  Devices");
+                ui.add_space(4.0);
+                nav_item(ui, &mut self.tab, NavTab::Logcat, "🪵  Logcat");
                 ui.add_space(4.0);
                 nav_item(ui, &mut self.tab, NavTab::Stream, "🎛  Stream");
                 ui.add_space(4.0);
@@ -310,6 +332,19 @@ impl DroidXisApp {
                             };
                             ui::devices::render(ui, &mut dctx);
                         }
+                        NavTab::Logcat => {
+                            let mut lctx = LogcatTabCtx {
+                                selected_serial: self.selected_serial.as_deref(),
+                                logcat: &mut self.logcat,
+                                package_filter: &mut self.log_package,
+                                search_filter: &mut self.log_search,
+                                min_level: &mut self.log_level,
+                                auto_scroll: &mut self.log_auto_scroll,
+                                on_status: &mut on_status,
+                                on_bg: &mut on_bg,
+                            };
+                            ui::logcat::render(ui, &mut lctx);
+                        }
                         NavTab::Stream => ui::stream::render(ui, &mut self.cfg),
                         NavTab::Wireless => {
                             ui::wireless::render(
@@ -354,6 +389,7 @@ impl eframe::App for DroidXisApp {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.logcat.stop();
         self.scrcpy.stop_all();
     }
 }
