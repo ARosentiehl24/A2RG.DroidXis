@@ -1,0 +1,20 @@
+[package]
+name = "droidxis"
+version = "0.1.0"
+edition = "2024"
+description = "Modern Rust desktop controller & wireless/USB launcher for Android devices via scrcpy and ADB"
+license = "MIT"
+repository = "https://github.com/ARosentiehl24/A2RG.DroidXis"
+keywords = ["android", "scrcpy", "adb", "mirror", "egui"]
+categories = ["gui", "multimedia", "os"]
+
+[dependencies]
+eframe = { version = "0.31", features = ["persistence"] }
+egui = "0.31"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
