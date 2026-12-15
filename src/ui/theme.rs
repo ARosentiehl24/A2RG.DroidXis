@@ -24,4 +24,9 @@ pub fn apply_theme(ctx: &egui::Context) {
     visuals.widgets.active.bg_fill = Color32::from_rgb(52, 62, 88);
     visuals.selection.bg_fill = ACCENT_CYAN.gamma_multiply(0.32);
     ctx.set_visuals(visuals);
+
+    ctx.style_mut(|style| {
+        style.spacing.button_padding = egui::Vec2::new(12.0, 6.0);
+        style.spacing.item_spacing = egui::Vec2::new(10.0, 8.0);
+    });
 }

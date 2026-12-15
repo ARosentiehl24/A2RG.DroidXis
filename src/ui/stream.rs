@@ -7,6 +7,7 @@ pub fn render(ui: &mut egui::Ui, cfg: &mut MirrorConfig) {
     ui.horizontal(|ui| {
         section_title(ui, "QUICK PRESETS");
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
             for preset in [
                 StreamPreset::HighQuality,
                 StreamPreset::Balanced,

@@ -27,15 +27,14 @@ pub fn render(ui: &mut egui::Ui, ctx: &mut DevicesTabCtx<'_>) {
     ui.horizontal(|ui| {
         section_title(ui, "CONNECTED DEVICES");
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
             if subtle_btn(ui, "↻ Scan").clicked() {
                 (ctx.on_refresh)();
             }
-            ui.add_space(6.0);
             if subtle_btn(ui, "⟳ Restart ADB").clicked() {
                 (ctx.on_status)("Restarting ADB server...".to_string(), false);
                 (ctx.on_bg)(Box::new(adb::restart_server));
             }
-            ui.add_space(6.0);
             ui.checkbox(
                 &mut ctx.cfg.show_emulators,
                 RichText::new("Emulators").size(11.5).color(TEXT_MUTED),
@@ -145,6 +144,7 @@ fn render_device_card(ui: &mut egui::Ui, dev: &DeviceInfo, ctx: &mut DevicesTabC
             });
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
                 render_device_actions(ui, dev, is_running, online, ctx);
             });
         });
