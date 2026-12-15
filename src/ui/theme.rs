@@ -14,8 +14,12 @@ pub const ACCENT_AMBER: Color32 = Color32::from_rgb(245, 158, 11);
 pub const TEXT_PRIMARY: Color32 = Color32::from_rgb(241, 245, 249);
 pub const TEXT_MUTED: Color32 = Color32::from_rgb(148, 163, 184);
 
-/// Applies the dark theme palette to the egui context.
+/// Applies the dark theme palette and Phosphor icon fonts to the egui context.
 pub fn apply_theme(ctx: &egui::Context) {
+    let mut fonts = egui::FontDefinitions::default();
+    egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
+    ctx.set_fonts(fonts);
+
     let mut visuals = egui::Visuals::dark();
     visuals.panel_fill = BG_MAIN;
     visuals.window_fill = BG_CARD;

@@ -14,9 +14,9 @@ impl StreamPreset {
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
-            Self::LowLatency => "⚡ Low Latency",
-            Self::Balanced => "⚖ Balanced",
-            Self::HighQuality => "✨ High Quality",
+            Self::LowLatency => "Low Latency",
+            Self::Balanced => "Balanced",
+            Self::HighQuality => "High Quality",
         }
     }
 }

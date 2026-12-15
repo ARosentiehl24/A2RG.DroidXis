@@ -8,6 +8,10 @@ use crate::adb::{self, DeviceInfo};
 use crate::config::MirrorConfig;
 use crate::scrcpy_mgr::ScrcpyManager;
 use eframe::egui::{self, Color32, CornerRadius, RichText, Sense, Vec2};
+use egui_phosphor::regular::{
+    ARROW_CLOCKWISE, ARROW_LEFT, CAMERA, DEVICE_MOBILE, HOUSE, PLAY, POWER, SPEAKER_HIGH,
+    SPEAKER_LOW, SQUARES_FOUR, STOP, SUN, WIFI_HIGH,
+};
 
 /// Context passed into the Devices tab for dispatching background ADB actions.
 pub struct DevicesTabCtx<'a> {
@@ -28,10 +32,10 @@ pub fn render(ui: &mut egui::Ui, ctx: &mut DevicesTabCtx<'_>) {
         section_title(ui, "CONNECTED DEVICES");
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
-            if subtle_btn(ui, "↻ Scan").clicked() {
+            if subtle_btn(ui, &format!("{ARROW_CLOCKWISE} Scan")).clicked() {
                 (ctx.on_refresh)();
             }
-            if subtle_btn(ui, "⟳ Restart ADB").clicked() {
+            if subtle_btn(ui, &format!("{ARROW_CLOCKWISE} Restart ADB")).clicked() {
                 (ctx.on_status)("Restarting ADB server...".to_string(), false);
                 (ctx.on_bg)(Box::new(adb::restart_server));
             }
@@ -99,7 +103,7 @@ fn render_device_card(ui: &mut egui::Ui, dev: &DeviceInfo, ctx: &mut DevicesTabC
                 .corner_radius(CornerRadius::same(10))
                 .inner_margin(egui::Margin::symmetric(11, 9))
                 .show(ui, |ui| {
-                    ui.label(RichText::new("📱").size(18.0).color(glyph_color));
+                    ui.label(RichText::new(DEVICE_MOBILE).size(20.0).color(glyph_color));
                 });
 
             ui.add_space(6.0);
@@ -168,13 +172,13 @@ fn render_device_actions(
     ctx: &mut DevicesTabCtx<'_>,
 ) {
     if is_running {
-        if primary_btn(ui, "■  Stop", ACCENT_RED, Color32::WHITE).clicked() {
+        if primary_btn(ui, &format!("{STOP}  Stop"), ACCENT_RED, Color32::WHITE).clicked() {
             ctx.scrcpy.stop(&dev.serial);
             (ctx.on_status)(format!("Stopped mirroring {}", dev.display_name()), false);
         }
     } else {
         ui.add_enabled_ui(online && ctx.scrcpy_ok, |ui| {
-            if primary_btn(ui, "▶  Mirror", ACCENT_GREEN, Color32::BLACK).clicked() {
+            if primary_btn(ui, &format!("{PLAY}  Mirror"), ACCENT_GREEN, Color32::BLACK).clicked() {
                 *ctx.selected_serial = Some(dev.serial.clone());
                 match ctx.scrcpy.start(&dev.serial, &dev.display_name(), ctx.cfg) {
                     Ok(m) => (ctx.on_status)(m, false),
@@ -192,7 +196,7 @@ fn render_device_actions(
         }
     } else if online
         && let Some(ip) = dev.wifi_ip.clone()
-        && subtle_btn(ui, "📶 Wi-Fi").clicked()
+        && subtle_btn(ui, &format!("{WIFI_HIGH} Wi-Fi")).clicked()
     {
         let ser = dev.serial.clone();
         (ctx.on_status)(format!("Enabling Wi-Fi ADB on {ip}:5555..."), false);
@@ -209,15 +213,15 @@ fn render_quick_controls(ui: &mut egui::Ui, serial: &str, ctx: &mut DevicesTabCt
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
             for (label, code) in [
-                ("◀ Back", "4"),
-                ("● Home", "3"),
-                ("▢ Recents", "187"),
-                ("⏻ Power", "26"),
-                ("☀ Wake", "224"),
-                ("🔉 Vol -", "25"),
-                ("🔊 Vol +", "24"),
+                (format!("{ARROW_LEFT} Back"), "4"),
+                (format!("{HOUSE} Home"), "3"),
+                (format!("{SQUARES_FOUR} Recents"), "187"),
+                (format!("{POWER} Power"), "26"),
+                (format!("{SUN} Wake"), "224"),
+                (format!("{SPEAKER_LOW} Vol -"), "25"),
+                (format!("{SPEAKER_HIGH} Vol +"), "24"),
             ] {
-                if action_chip(ui, label).clicked() {
+                if action_chip(ui, &label).clicked() {
                     let ser = serial.to_string();
                     let kc = code.to_string();
                     (ctx.on_bg)(Box::new(move || {
@@ -226,7 +230,7 @@ fn render_quick_controls(ui: &mut egui::Ui, serial: &str, ctx: &mut DevicesTabCt
                 }
             }
 
-            if action_chip(ui, "📷 Screenshot").clicked() {
+            if action_chip(ui, &format!("{CAMERA} Screenshot")).clicked() {
                 let ser = serial.to_string();
                 (ctx.on_status)("Capturing screenshot...".to_string(), false);
                 (ctx.on_bg)(Box::new(move || {

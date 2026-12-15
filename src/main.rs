@@ -10,6 +10,7 @@ mod ui;
 use adb::DeviceInfo;
 use config::MirrorConfig;
 use eframe::egui::{self, Color32, CornerRadius, RichText, Stroke, Vec2};
+use egui_phosphor::regular::{DEVICE_MOBILE, SLIDERS, TERMINAL_WINDOW, WIFI_HIGH};
 use error::DroidXisError;
 use logcat::{LogLevel, LogcatManager};
 use scrcpy_mgr::ScrcpyManager;
@@ -246,13 +247,33 @@ impl DroidXisApp {
                 );
                 ui.add_space(18.0);
 
-                nav_item(ui, &mut self.tab, NavTab::Devices, "📱  Devices");
+                nav_item(
+                    ui,
+                    &mut self.tab,
+                    NavTab::Devices,
+                    &format!("{DEVICE_MOBILE}  Devices"),
+                );
                 ui.add_space(4.0);
-                nav_item(ui, &mut self.tab, NavTab::Logcat, "🪵  Logcat");
+                nav_item(
+                    ui,
+                    &mut self.tab,
+                    NavTab::Logcat,
+                    &format!("{TERMINAL_WINDOW}  Logcat"),
+                );
                 ui.add_space(4.0);
-                nav_item(ui, &mut self.tab, NavTab::Stream, "🎛  Stream");
+                nav_item(
+                    ui,
+                    &mut self.tab,
+                    NavTab::Stream,
+                    &format!("{SLIDERS}  Stream"),
+                );
                 ui.add_space(4.0);
-                nav_item(ui, &mut self.tab, NavTab::Wireless, "📶  Wi-Fi ADB");
+                nav_item(
+                    ui,
+                    &mut self.tab,
+                    NavTab::Wireless,
+                    &format!("{WIFI_HIGH}  Wi-Fi ADB"),
+                );
 
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                     ui.horizontal(|ui| {

@@ -11,6 +11,7 @@ categories = ["gui", "multimedia", "os"]
 [dependencies]
 eframe = { version = "0.31", features = ["persistence"] }
 egui = "0.31"
+egui-phosphor = "0.9"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"

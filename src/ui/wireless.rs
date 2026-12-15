@@ -38,7 +38,7 @@ pub fn render(
         ui.set_min_width(ui.available_width());
         ui.label(
             RichText::new(
-                "1. Plug in your phone via USB once.\n2. In the Devices tab, click \"📶 Wi-Fi\" on your phone card.\n3. Unplug the USB cable — your phone stays connected over Wi-Fi.",
+                "1. Plug in your phone via USB once.\n2. In the Devices tab, click \"Wi-Fi\" on your phone card.\n3. Unplug the USB cable — your phone stays connected over Wi-Fi.",
             )
             .size(12.5)
             .color(TEXT_PRIMARY),

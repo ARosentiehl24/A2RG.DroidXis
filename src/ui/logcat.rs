@@ -6,6 +6,7 @@ use super::widgets::{badge, card_frame, pill_choice, primary_btn, section_title,
 use crate::BgJob;
 use crate::logcat::{self, LogLevel, LogcatManager};
 use eframe::egui::{self, Color32, CornerRadius, RichText, Stroke};
+use egui_phosphor::regular::{CROSSHAIR, PLAY, STOP, TRASH};
 
 pub struct LogcatTabCtx<'a> {
     pub selected_serial: Option<&'a str>,
@@ -35,14 +36,15 @@ fn render_header(ui: &mut egui::Ui, ctx: &mut LogcatTabCtx<'_>) {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
             if ctx.logcat.is_streaming() {
-                if primary_btn(ui, "■  Stop", ACCENT_RED, Color32::WHITE).clicked() {
+                if primary_btn(ui, &format!("{STOP}  Stop"), ACCENT_RED, Color32::WHITE).clicked() {
                     ctx.logcat.stop();
                     (ctx.on_status)("Logcat stopped".to_string(), false);
                 }
             } else {
                 let enabled = ctx.selected_serial.is_some();
                 ui.add_enabled_ui(enabled, |ui| {
-                    if primary_btn(ui, "▶  Start", ACCENT_GREEN, Color32::BLACK).clicked()
+                    if primary_btn(ui, &format!("{PLAY}  Start"), ACCENT_GREEN, Color32::BLACK)
+                        .clicked()
                         && let Some(ser) = ctx.selected_serial
                     {
                         match ctx.logcat.start(ser, ctx.package_filter) {
@@ -53,12 +55,12 @@ fn render_header(ui: &mut egui::Ui, ctx: &mut LogcatTabCtx<'_>) {
                 });
             }
 
-            if subtle_btn(ui, "🗑 Clear").clicked() {
+            if subtle_btn(ui, &format!("{TRASH} Clear")).clicked() {
                 ctx.logcat.clear();
             }
 
             if let Some(ser) = ctx.selected_serial
-                && subtle_btn(ui, "🎯 Foreground App").clicked()
+                && subtle_btn(ui, &format!("{CROSSHAIR} Foreground App")).clicked()
             {
                 let serial = ser.to_string();
                 (ctx.on_status)("Detecting foreground package...".to_string(), false);
@@ -155,7 +157,7 @@ fn render_console(ui: &mut egui::Ui, ctx: &LogcatTabCtx<'_>) {
                         let msg = if ctx.logcat.is_streaming() {
                             "Waiting for matching log lines..."
                         } else {
-                            "Select a device, enter a package (or click Foreground App), and press ▶ Start."
+                            "Select a device, enter a package (or click Foreground App), and press Start."
                         };
                         ui.label(RichText::new(msg).size(12.0).color(TEXT_MUTED));
                     }
