@@ -2,9 +2,29 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
 
+/// Quick-select presets for mirroring quality vs. latency.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StreamPreset {
+    LowLatency,
+    Balanced,
+    HighQuality,
+}
+
+impl StreamPreset {
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::LowLatency => "⚡ Low Latency",
+            Self::Balanced => "⚖ Balanced",
+            Self::HighQuality => "✨ High Quality",
+        }
+    }
+}
+
 /// Persistent user preferences for mirroring and UI options.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct MirrorConfig {
     pub always_on_top: bool,
     pub stay_awake: bool,
@@ -36,6 +56,27 @@ impl Default for MirrorConfig {
 }
 
 impl MirrorConfig {
+    /// Applies a streaming preset while preserving window/audio/fix toggles.
+    pub fn apply_preset(&mut self, preset: StreamPreset) {
+        match preset {
+            StreamPreset::LowLatency => {
+                self.max_size = 720;
+                self.max_fps = 120;
+                self.bitrate_mbps = 6;
+            }
+            StreamPreset::Balanced => {
+                self.max_size = 1280;
+                self.max_fps = 60;
+                self.bitrate_mbps = 12;
+            }
+            StreamPreset::HighQuality => {
+                self.max_size = 0;
+                self.max_fps = 60;
+                self.bitrate_mbps = 24;
+            }
+        }
+    }
+
     fn config_path() -> Option<PathBuf> {
         std::env::var_os("HOME").map(|h| {
             PathBuf::from(h)
@@ -46,6 +87,7 @@ impl MirrorConfig {
     }
 
     /// Loads config from `~/.config/droidxis/config.json`, falling back to defaults.
+    #[must_use]
     pub fn load() -> Self {
         let Some(path) = Self::config_path() else {
             return Self::default();
@@ -67,5 +109,32 @@ impl MirrorConfig {
         if let Ok(json) = serde_json::to_string_pretty(self) {
             let _ = fs::write(path, json);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn presets_update_video_fields() {
+        let mut cfg = MirrorConfig::default();
+        cfg.apply_preset(StreamPreset::LowLatency);
+        assert_eq!((cfg.max_size, cfg.max_fps, cfg.bitrate_mbps), (720, 120, 6));
+
+        cfg.apply_preset(StreamPreset::HighQuality);
+        assert_eq!((cfg.max_size, cfg.max_fps, cfg.bitrate_mbps), (0, 60, 24));
+    }
+
+    #[test]
+    fn roundtrip_json_preserves_fields() {
+        let cfg = MirrorConfig {
+            turn_screen_off: true,
+            bitrate_mbps: 16,
+            ..Default::default()
+        };
+        let json = serde_json::to_string(&cfg).expect("serialize");
+        let parsed: MirrorConfig = serde_json::from_str(&json).expect("deserialize");
+        assert_eq!(cfg, parsed);
     }
 }
