@@ -1,19 +1,48 @@
-use super::theme::TEXT_MUTED;
+use super::theme::{TEXT_MUTED, ThemePalette};
 use super::widgets::{card_frame, pill_choice, section_title, subtle_btn, toggle_row};
-use crate::config::{MirrorConfig, StreamPreset};
+use crate::config::{AppTheme, MirrorConfig, StreamPreset};
 use eframe::egui::{self, RichText, Vec2};
+use egui_phosphor::regular::FLOPPY_DISK;
 
-pub fn render(ui: &mut egui::Ui, cfg: &mut MirrorConfig) {
+pub fn render(
+    ui: &mut egui::Ui,
+    cfg: &mut MirrorConfig,
+    selected_serial: Option<&str>,
+    pal: ThemePalette,
+    on_status: &mut dyn FnMut(String, bool),
+) {
+    // Theme Selector
+    ui.horizontal(|ui| {
+        section_title(ui, "APPEARANCE & THEME");
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            for theme in [
+                AppTheme::CyberEmerald,
+                AppTheme::OneUiDark,
+                AppTheme::Midnight,
+            ] {
+                pill_choice(ui, &mut cfg.theme, theme, theme.label(), pal);
+            }
+        });
+    });
+
+    ui.add_space(12.0);
     ui.horizontal(|ui| {
         section_title(ui, "QUICK PRESETS");
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
+            if let Some(serial) = selected_serial
+                && subtle_btn(ui, &format!("{FLOPPY_DISK} Save for Device"), pal).clicked()
+            {
+                cfg.save_device_profile(serial);
+                on_status(format!("Saved video profile for {serial}"), false);
+            }
             for preset in [
                 StreamPreset::HighQuality,
                 StreamPreset::Balanced,
                 StreamPreset::LowLatency,
             ] {
-                if subtle_btn(ui, preset.label()).clicked() {
+                if subtle_btn(ui, preset.label(), pal).clicked() {
                     cfg.apply_preset(preset);
                 }
             }
@@ -23,7 +52,7 @@ pub fn render(ui: &mut egui::Ui, cfg: &mut MirrorConfig) {
     ui.add_space(10.0);
     section_title(ui, "BEHAVIOR & WINDOW");
     ui.add_space(8.0);
-    card_frame(false).show(ui, |ui| {
+    card_frame(false, pal).show(ui, |ui| {
         ui.set_min_width(ui.available_width());
         let col_w = (ui.available_width() - 20.0) / 2.0;
         egui::Grid::new("toggles_grid")
@@ -47,9 +76,13 @@ pub fn render(ui: &mut egui::Ui, cfg: &mut MirrorConfig) {
     });
 
     ui.add_space(14.0);
+    render_video_quality(ui, cfg, pal);
+}
+
+fn render_video_quality(ui: &mut egui::Ui, cfg: &mut MirrorConfig, pal: ThemePalette) {
     section_title(ui, "VIDEO QUALITY");
     ui.add_space(8.0);
-    card_frame(false).show(ui, |ui| {
+    card_frame(false, pal).show(ui, |ui| {
         ui.set_min_width(ui.available_width());
 
         ui.label(RichText::new("Max Resolution").size(12.0).color(TEXT_MUTED));
@@ -63,7 +96,7 @@ pub fn render(ui: &mut egui::Ui, cfg: &mut MirrorConfig) {
                 (1080, "1080p"),
                 (720, "720p"),
             ] {
-                pill_choice(ui, &mut cfg.max_size, val, label);
+                pill_choice(ui, &mut cfg.max_size, val, label, pal);
             }
         });
 
@@ -79,7 +112,7 @@ pub fn render(ui: &mut egui::Ui, cfg: &mut MirrorConfig) {
                 (90, "90 fps"),
                 (120, "120 fps"),
             ] {
-                pill_choice(ui, &mut cfg.max_fps, val, label);
+                pill_choice(ui, &mut cfg.max_fps, val, label, pal);
             }
         });
 
@@ -95,7 +128,7 @@ pub fn render(ui: &mut egui::Ui, cfg: &mut MirrorConfig) {
                 (16, "16 Mbps"),
                 (24, "24 Mbps"),
             ] {
-                pill_choice(ui, &mut cfg.bitrate_mbps, val, label);
+                pill_choice(ui, &mut cfg.bitrate_mbps, val, label, pal);
             }
         });
     });

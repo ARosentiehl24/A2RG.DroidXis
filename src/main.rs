@@ -12,7 +12,7 @@ use adb::DeviceInfo;
 use config::MirrorConfig;
 use dev_tools::ReverseRule;
 use eframe::egui::{self, Color32, CornerRadius, RichText, Stroke, Vec2};
-use egui_phosphor::regular::{DEVICE_MOBILE, PACKAGE, SLIDERS, TERMINAL_WINDOW, WIFI_HIGH};
+use egui_phosphor::regular::{DEVICE_MOBILE, IMAGE, PACKAGE, SLIDERS, TERMINAL_WINDOW, WIFI_HIGH};
 use error::DroidXisError;
 use logcat::{LogLevel, LogcatManager};
 use scrcpy_mgr::ScrcpyManager;
@@ -20,10 +20,10 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 use ui::apps::DevTabCtx;
 use ui::devices::DevicesTabCtx;
+use ui::gallery::{self, MediaItem};
 use ui::logcat::LogcatTabCtx;
 use ui::theme::{
-    ACCENT_CYAN, ACCENT_GREEN, ACCENT_RED, BG_MAIN, BG_SIDEBAR, BORDER_SUBTLE, TEXT_MUTED,
-    TEXT_PRIMARY, apply_theme,
+    ACCENT_GREEN, ACCENT_RED, TEXT_MUTED, TEXT_PRIMARY, ThemePalette, apply_palette, init_fonts,
 };
 use ui::widgets::{badge, status_pill};
 
@@ -34,6 +34,7 @@ enum NavTab {
     Devices,
     DevTools,
     Logcat,
+    Gallery,
     Stream,
     Wireless,
 }
@@ -70,6 +71,7 @@ struct DroidXisApp {
     dev_show_taps: bool,
     dev_layout_bounds: bool,
     dev_dark_mode: bool,
+    gallery_items: Vec<MediaItem>,
     rx: Receiver<BgResult>,
     tx: mpsc::Sender<BgResult>,
     last_poll: Instant,
@@ -78,12 +80,15 @@ struct DroidXisApp {
 
 impl DroidXisApp {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        apply_theme(&cc.egui_ctx);
+        let cfg = MirrorConfig::load();
+        init_fonts(&cc.egui_ctx);
+        apply_palette(&cc.egui_ctx, ThemePalette::for_theme(cfg.theme));
+
         let (adb_ok, scrcpy_ok) = adb::check_binaries();
         let (tx, rx) = mpsc::channel();
         let mut app = Self {
             tab: NavTab::Devices,
-            cfg: MirrorConfig::load(),
+            cfg,
             devices: Vec::new(),
             selected_serial: None,
             scrcpy: ScrcpyManager::default(),
@@ -110,6 +115,7 @@ impl DroidXisApp {
             dev_show_taps: false,
             dev_layout_bounds: false,
             dev_dark_mode: true,
+            gallery_items: gallery::scan_captures(),
             rx,
             tx,
             last_poll: Instant::now()
@@ -207,6 +213,9 @@ impl DroidXisApp {
                             self.devices = list;
                             self.ensure_selection();
                             if self.selected_serial != prev {
+                                if let Some(ref ser) = self.selected_serial {
+                                    let _ = self.cfg.apply_device_profile(ser);
+                                }
                                 self.trigger_dev_refresh();
                             }
                         }
@@ -226,6 +235,9 @@ impl DroidXisApp {
                             self.log_package = pkg.to_string();
                             self.set_status(format!("Detected foreground app: {pkg}"), false);
                         } else {
+                            if msg.starts_with("Saved:") {
+                                self.gallery_items = gallery::scan_captures();
+                            }
                             self.set_status(msg, false);
                             self.trigger_device_refresh();
                             self.trigger_dev_refresh();
@@ -266,14 +278,14 @@ impl DroidXisApp {
         }
     }
 
-    fn render_sidebar(&mut self, ctx: &egui::Context) {
+    fn render_sidebar(&mut self, ctx: &egui::Context, pal: ThemePalette) {
         egui::SidePanel::left("sidebar")
             .resizable(false)
-            .exact_width(184.0)
+            .exact_width(188.0)
             .frame(
                 egui::Frame::new()
-                    .fill(BG_SIDEBAR)
-                    .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
+                    .fill(pal.bg_sidebar)
+                    .stroke(Stroke::new(1.0_f32, pal.border_subtle))
                     .inner_margin(egui::Margin::same(16)),
             )
             .show(ctx, |ui| {
@@ -284,7 +296,7 @@ impl DroidXisApp {
                             .strong()
                             .color(TEXT_PRIMARY),
                     );
-                    badge(ui, "v0.2", ACCENT_CYAN);
+                    badge(ui, "v0.3", pal.accent);
                 });
                 ui.label(
                     RichText::new("Android Studio & Mirror")
@@ -293,40 +305,22 @@ impl DroidXisApp {
                 );
                 ui.add_space(18.0);
 
-                nav_item(
-                    ui,
-                    &mut self.tab,
-                    NavTab::Devices,
-                    &format!("{DEVICE_MOBILE}  Devices"),
-                );
-                ui.add_space(4.0);
-                nav_item(
-                    ui,
-                    &mut self.tab,
-                    NavTab::DevTools,
-                    &format!("{PACKAGE}  Apps & Dev"),
-                );
-                ui.add_space(4.0);
-                nav_item(
-                    ui,
-                    &mut self.tab,
-                    NavTab::Logcat,
-                    &format!("{TERMINAL_WINDOW}  Logcat"),
-                );
-                ui.add_space(4.0);
-                nav_item(
-                    ui,
-                    &mut self.tab,
-                    NavTab::Stream,
-                    &format!("{SLIDERS}  Stream"),
-                );
-                ui.add_space(4.0);
-                nav_item(
-                    ui,
-                    &mut self.tab,
-                    NavTab::Wireless,
-                    &format!("{WIFI_HIGH}  Wi-Fi ADB"),
-                );
+                for (tab, label) in [
+                    (NavTab::Devices, format!("{DEVICE_MOBILE}  Devices")),
+                    (NavTab::DevTools, format!("{PACKAGE}  Apps & Dev")),
+                    (NavTab::Logcat, format!("{TERMINAL_WINDOW}  Logcat")),
+                    (NavTab::Gallery, format!("{IMAGE}  Gallery")),
+                    (NavTab::Stream, format!("{SLIDERS}  Stream")),
+                    (NavTab::Wireless, format!("{WIFI_HIGH}  Wi-Fi ADB")),
+                ] {
+                    if nav_item(ui, self.tab == tab, &label, pal) {
+                        self.tab = tab;
+                        if tab == NavTab::Gallery {
+                            self.gallery_items = gallery::scan_captures();
+                        }
+                    }
+                    ui.add_space(4.0);
+                }
 
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                     ui.horizontal(|ui| {
@@ -343,12 +337,12 @@ impl DroidXisApp {
             });
     }
 
-    fn render_statusbar(&self, ctx: &egui::Context) {
+    fn render_statusbar(&self, ctx: &egui::Context, pal: ThemePalette) {
         egui::TopBottomPanel::bottom("statusbar")
             .frame(
                 egui::Frame::new()
-                    .fill(BG_SIDEBAR)
-                    .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
+                    .fill(pal.bg_sidebar)
+                    .stroke(Stroke::new(1.0_f32, pal.border_subtle))
                     .inner_margin(egui::Margin::symmetric(18, 8)),
             )
             .show(ctx, |ui| {
@@ -368,7 +362,7 @@ impl DroidXisApp {
             });
     }
 
-    fn render_main_content(&mut self, ctx: &egui::Context) {
+    fn render_main_content(&mut self, ctx: &egui::Context, pal: ThemePalette) {
         let visible = self.visible_devices();
         let tx = self.tx.clone();
         let mut status_out: Option<(String, bool)> = None;
@@ -378,7 +372,7 @@ impl DroidXisApp {
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
-                    .fill(BG_MAIN)
+                    .fill(pal.bg_main)
                     .inner_margin(egui::Margin::same(20)),
             )
             .show(ctx, |ui| {
@@ -401,6 +395,7 @@ impl DroidXisApp {
                                 scrcpy_ok: self.scrcpy_ok,
                                 text_input: &mut self.text_input,
                                 url_input: &mut self.url_input,
+                                pal,
                                 on_refresh: &mut on_refresh,
                                 on_status: &mut on_status,
                                 on_bg: &mut on_bg,
@@ -418,6 +413,7 @@ impl DroidXisApp {
                                 show_taps: &mut self.dev_show_taps,
                                 layout_bounds: &mut self.dev_layout_bounds,
                                 dark_mode: &mut self.dev_dark_mode,
+                                pal,
                                 on_refresh_dev: &mut on_refresh_dev,
                                 on_status: &mut on_status,
                                 on_bg: &mut on_bg,
@@ -432,20 +428,29 @@ impl DroidXisApp {
                                 search_filter: &mut self.log_search,
                                 min_level: &mut self.log_level,
                                 auto_scroll: &mut self.log_auto_scroll,
+                                pal,
                                 on_status: &mut on_status,
                                 on_bg: &mut on_bg,
                             };
                             ui::logcat::render(ui, &mut lctx);
                         }
-                        NavTab::Stream => ui::stream::render(ui, &mut self.cfg),
-                        NavTab::Wireless => {
-                            ui::wireless::render(
-                                ui,
-                                &mut self.manual_ip,
-                                &mut on_status,
-                                &mut on_bg,
-                            );
+                        NavTab::Gallery => {
+                            gallery::render(ui, &mut self.gallery_items, pal, &mut on_status);
                         }
+                        NavTab::Stream => ui::stream::render(
+                            ui,
+                            &mut self.cfg,
+                            self.selected_serial.as_deref(),
+                            pal,
+                            &mut on_status,
+                        ),
+                        NavTab::Wireless => ui::wireless::render(
+                            ui,
+                            &mut self.manual_ip,
+                            pal,
+                            &mut on_status,
+                            &mut on_bg,
+                        ),
                     }
                 });
             });
@@ -474,10 +479,15 @@ impl eframe::App for DroidXisApp {
         self.handle_dropped_files(ctx);
 
         let cfg_before = self.cfg.clone();
-        self.render_sidebar(ctx);
-        self.render_statusbar(ctx);
-        self.render_main_content(ctx);
+        let pal = ThemePalette::for_theme(self.cfg.theme);
 
+        self.render_sidebar(ctx, pal);
+        self.render_statusbar(ctx, pal);
+        self.render_main_content(ctx, pal);
+
+        if self.cfg.theme != cfg_before.theme {
+            apply_palette(ctx, ThemePalette::for_theme(self.cfg.theme));
+        }
         if self.cfg != cfg_before {
             self.cfg.save();
         }
@@ -489,16 +499,15 @@ impl eframe::App for DroidXisApp {
     }
 }
 
-fn nav_item(ui: &mut egui::Ui, current: &mut NavTab, target: NavTab, label: &str) {
-    let selected = *current == target;
+fn nav_item(ui: &mut egui::Ui, selected: bool, label: &str, pal: ThemePalette) -> bool {
     let fill = if selected {
-        ACCENT_CYAN.gamma_multiply(0.16)
+        pal.accent.gamma_multiply(0.16)
     } else {
         Color32::TRANSPARENT
     };
-    let text_color = if selected { ACCENT_CYAN } else { TEXT_MUTED };
+    let text_color = if selected { pal.accent } else { TEXT_MUTED };
     let stroke = if selected {
-        Stroke::new(1.0_f32, ACCENT_CYAN.gamma_multiply(0.4))
+        Stroke::new(1.0_f32, pal.accent.gamma_multiply(0.4))
     } else {
         Stroke::NONE
     };
@@ -507,15 +516,13 @@ fn nav_item(ui: &mut egui::Ui, current: &mut NavTab, target: NavTab, label: &str
         .stroke(stroke)
         .corner_radius(CornerRadius::same(8))
         .min_size(Vec2::new(ui.available_width(), 34.0));
-    if ui.add(btn).clicked() {
-        *current = target;
-    }
+    ui.add(btn).clicked()
 }
 
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([780.0, 560.0])
+            .with_inner_size([800.0, 560.0])
             .with_min_inner_size([680.0, 460.0])
             .with_title("DroidXis"),
         ..Default::default()

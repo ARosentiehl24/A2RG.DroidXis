@@ -1,6 +1,5 @@
 use super::theme::{
-    ACCENT_AMBER, ACCENT_CYAN, ACCENT_GREEN, ACCENT_RED, BG_INPUT, BORDER_SUBTLE, TEXT_MUTED,
-    TEXT_PRIMARY,
+    ACCENT_AMBER, ACCENT_GREEN, ACCENT_RED, TEXT_MUTED, TEXT_PRIMARY, ThemePalette,
 };
 use super::widgets::{action_chip, badge, card_frame, section_title, subtle_btn, toggle_row};
 use crate::BgJob;
@@ -19,6 +18,7 @@ pub struct DevTabCtx<'a> {
     pub show_taps: &'a mut bool,
     pub layout_bounds: &'a mut bool,
     pub dark_mode: &'a mut bool,
+    pub pal: ThemePalette,
     pub on_refresh_dev: &'a mut dyn FnMut(),
     pub on_status: &'a mut dyn FnMut(String, bool),
     pub on_bg: &'a mut dyn FnMut(BgJob),
@@ -26,7 +26,7 @@ pub struct DevTabCtx<'a> {
 
 pub fn render(ui: &mut egui::Ui, ctx: &mut DevTabCtx<'_>) {
     let Some(serial) = ctx.selected_serial.map(str::to_string) else {
-        card_frame(false).show(ui, |ui| {
+        card_frame(false, ctx.pal).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.label(
                 RichText::new("Select an online device to manage apps, ports, and dev toggles.")
@@ -47,7 +47,7 @@ pub fn render(ui: &mut egui::Ui, ctx: &mut DevTabCtx<'_>) {
 fn render_dev_toggles(ui: &mut egui::Ui, serial: &str, ctx: &mut DevTabCtx<'_>) {
     section_title(ui, "DEVELOPER TOGGLES");
     ui.add_space(8.0);
-    card_frame(false).show(ui, |ui| {
+    card_frame(false, ctx.pal).show(ui, |ui| {
         ui.set_min_width(ui.available_width());
         let prev_taps = *ctx.show_taps;
         let prev_bounds = *ctx.layout_bounds;
@@ -82,24 +82,30 @@ fn render_reverse_ports(ui: &mut egui::Ui, serial: &str, ctx: &mut DevTabCtx<'_>
     ui.horizontal(|ui| {
         section_title(ui, "REVERSE PORT FORWARDING (PC -> PHONE)");
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if subtle_btn(ui, &format!("{ARROW_CLOCKWISE} Refresh")).clicked() {
+            if subtle_btn(ui, &format!("{ARROW_CLOCKWISE} Refresh"), ctx.pal).clicked() {
                 (ctx.on_refresh_dev)();
             }
         });
     });
     ui.add_space(8.0);
 
-    card_frame(false).show(ui, |ui| {
+    card_frame(false, ctx.pal).show(ui, |ui| {
         ui.set_min_width(ui.available_width());
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            input_box(ui, ctx.reverse_port_input, 130.0, "Port (e.g. 3000)");
-            if subtle_btn(ui, &format!("{PLUGS_CONNECTED} Forward")).clicked() {
+            input_box(
+                ui,
+                ctx.reverse_port_input,
+                130.0,
+                "Port (e.g. 3000)",
+                ctx.pal,
+            );
+            if subtle_btn(ui, &format!("{PLUGS_CONNECTED} Forward"), ctx.pal).clicked() {
                 let raw_port = ctx.reverse_port_input.clone();
                 dispatch_reverse(serial, &raw_port, ctx);
             }
             for port in [3000_u16, 5173, 8080, 8188] {
-                if action_chip(ui, &format!("{LINK} :{port}")).clicked() {
+                if action_chip(ui, &format!("{LINK} :{port}"), ctx.pal).clicked() {
                     let ser = serial.to_string();
                     (ctx.on_status)(format!("Forwarding localhost:{port} -> phone..."), false);
                     (ctx.on_bg)(Box::new(move || {
@@ -116,9 +122,9 @@ fn render_reverse_ports(ui: &mut egui::Ui, serial: &str, ctx: &mut DevTabCtx<'_>
                     badge(
                         ui,
                         &format!("{} -> {}", rule.device_spec, rule.local_spec),
-                        ACCENT_CYAN,
+                        ctx.pal.accent,
                     );
-                    if subtle_btn(ui, &format!("{TRASH} Remove")).clicked() {
+                    if subtle_btn(ui, &format!("{TRASH} Remove"), ctx.pal).clicked() {
                         let ser = serial.to_string();
                         let spec = rule.device_spec.clone();
                         (ctx.on_bg)(Box::new(move || {
@@ -147,12 +153,12 @@ fn render_app_manager(ui: &mut egui::Ui, serial: &str, ctx: &mut DevTabCtx<'_>) 
     ui.horizontal(|ui| {
         section_title(ui, &format!("USER APPS ({})", ctx.packages.len()));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            input_box(ui, ctx.package_filter, 220.0, "Filter packages...");
+            input_box(ui, ctx.package_filter, 220.0, "Filter packages...", ctx.pal);
         });
     });
     ui.add_space(8.0);
 
-    card_frame(false).show(ui, |ui| {
+    card_frame(false, ctx.pal).show(ui, |ui| {
         ui.set_min_width(ui.available_width());
         let needle = ctx.package_filter.trim().to_lowercase();
         let filtered: Vec<&String> = ctx
@@ -185,22 +191,22 @@ fn render_app_manager(ui: &mut egui::Ui, serial: &str, ctx: &mut DevTabCtx<'_>) 
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             ui.spacing_mut().item_spacing.x = 6.0;
                             let p = pkg.clone();
-                            if small_btn(ui, TRASH, ACCENT_RED).clicked() {
+                            if small_btn(ui, TRASH, ACCENT_RED, ctx.pal).clicked() {
                                 let ser = serial.to_string();
                                 (ctx.on_bg)(Box::new(move || dev_tools::uninstall_app(&ser, &p)));
                             }
                             let p = pkg.clone();
-                            if small_btn(ui, BROOM, ACCENT_AMBER).clicked() {
+                            if small_btn(ui, BROOM, ACCENT_AMBER, ctx.pal).clicked() {
                                 let ser = serial.to_string();
                                 (ctx.on_bg)(Box::new(move || dev_tools::clear_app_data(&ser, &p)));
                             }
                             let p = pkg.clone();
-                            if small_btn(ui, STOP, TEXT_MUTED).clicked() {
+                            if small_btn(ui, STOP, TEXT_MUTED, ctx.pal).clicked() {
                                 let ser = serial.to_string();
                                 (ctx.on_bg)(Box::new(move || dev_tools::force_stop_app(&ser, &p)));
                             }
                             let p = pkg.clone();
-                            if small_btn(ui, PLAY, ACCENT_GREEN).clicked() {
+                            if small_btn(ui, PLAY, ACCENT_GREEN, ctx.pal).clicked() {
                                 let ser = serial.to_string();
                                 (ctx.on_bg)(Box::new(move || dev_tools::launch_app(&ser, &p)));
                             }
@@ -212,20 +218,25 @@ fn render_app_manager(ui: &mut egui::Ui, serial: &str, ctx: &mut DevTabCtx<'_>) 
     });
 }
 
-fn small_btn(ui: &mut egui::Ui, icon: &str, color: egui::Color32) -> egui::Response {
+fn small_btn(
+    ui: &mut egui::Ui,
+    icon: &str,
+    color: egui::Color32,
+    pal: ThemePalette,
+) -> egui::Response {
     ui.add(
         egui::Button::new(RichText::new(icon).size(12.0).color(color))
-            .fill(BG_INPUT)
-            .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
+            .fill(pal.bg_input)
+            .stroke(Stroke::new(1.0_f32, pal.border_subtle))
             .corner_radius(CornerRadius::same(6))
             .min_size(egui::Vec2::new(28.0, 24.0)),
     )
 }
 
-fn input_box(ui: &mut egui::Ui, text: &mut String, width: f32, hint: &str) {
+fn input_box(ui: &mut egui::Ui, text: &mut String, width: f32, hint: &str, pal: ThemePalette) {
     egui::Frame::new()
-        .fill(BG_INPUT)
-        .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
+        .fill(pal.bg_input)
+        .stroke(Stroke::new(1.0_f32, pal.border_subtle))
         .corner_radius(CornerRadius::same(8))
         .inner_margin(egui::Margin::symmetric(10, 6))
         .show(ui, |ui| {

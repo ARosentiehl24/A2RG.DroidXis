@@ -1,15 +1,18 @@
 use super::theme::{
-    ACCENT_AMBER, ACCENT_CYAN, ACCENT_GREEN, ACCENT_RED, BG_CARD, BG_CARD_ALT, BG_INPUT, BG_PILL,
-    BORDER_SUBTLE, TEXT_MUTED, TEXT_PRIMARY,
+    ACCENT_AMBER, ACCENT_GREEN, ACCENT_RED, TEXT_MUTED, TEXT_PRIMARY, ThemePalette,
 };
 use eframe::egui::{self, Color32, CornerRadius, Rect, RichText, Sense, Stroke, Vec2};
 
-pub fn card_frame(active: bool) -> egui::Frame {
+pub fn card_frame(active: bool, pal: ThemePalette) -> egui::Frame {
     egui::Frame::new()
-        .fill(if active { BG_CARD_ALT } else { BG_CARD })
+        .fill(if active { pal.bg_card_alt } else { pal.bg_card })
         .stroke(Stroke::new(
             1.0_f32,
-            if active { ACCENT_CYAN } else { BORDER_SUBTLE },
+            if active {
+                pal.accent
+            } else {
+                pal.border_subtle
+            },
         ))
         .corner_radius(CornerRadius::same(12))
         .inner_margin(egui::Margin::same(16))
@@ -30,6 +33,75 @@ pub fn badge(ui: &mut egui::Ui, text: &str, color: Color32) {
         });
 }
 
+/// Animated pulsing badge used for active mirroring/logcat sessions.
+pub fn pulsing_badge(ui: &mut egui::Ui, text: &str, color: Color32) {
+    let t = ui.input(|i| i.time);
+    #[allow(clippy::cast_possible_truncation)]
+    let pulse = ((t * 4.0).sin() as f32).mul_add(0.5, 0.5);
+    let alpha = 0.45 + 0.55 * pulse;
+
+    egui::Frame::new()
+        .fill(color.gamma_multiply(0.18))
+        .stroke(Stroke::new(1.0_f32, color.gamma_multiply(0.55)))
+        .corner_radius(CornerRadius::same(6))
+        .inner_margin(egui::Margin::symmetric(7, 2))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 5.0;
+                let (dot_rect, _) = ui.allocate_exact_size(Vec2::splat(7.0), Sense::hover());
+                ui.painter()
+                    .circle_filled(dot_rect.center(), 3.2, color.gamma_multiply(alpha));
+                ui.label(RichText::new(text).size(10.5).strong().color(color));
+            });
+        });
+    ui.ctx().request_repaint();
+}
+
+/// Vector phone silhouette showing live/online/offline state with subtle screen glow.
+pub fn phone_silhouette(ui: &mut egui::Ui, online: bool, is_running: bool, pal: ThemePalette) {
+    let size = Vec2::new(34.0, 48.0);
+    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    let painter = ui.painter();
+    let frame_color = if is_running {
+        ACCENT_GREEN
+    } else if online {
+        pal.accent
+    } else {
+        ACCENT_AMBER
+    };
+
+    painter.rect(
+        rect,
+        CornerRadius::same(7),
+        pal.bg_input,
+        Stroke::new(1.5_f32, frame_color.gamma_multiply(0.8)),
+        egui::StrokeKind::Middle,
+    );
+
+    let screen = rect.shrink2(Vec2::new(4.0, 6.0));
+    let screen_fill = if is_running {
+        let t = ui.input(|i| i.time);
+        #[allow(clippy::cast_possible_truncation)]
+        let glow = ((t * 2.5).sin() as f32).mul_add(0.12, 0.28);
+        ACCENT_GREEN.gamma_multiply(glow)
+    } else if online {
+        pal.accent.gamma_multiply(0.15)
+    } else {
+        pal.bg_pill
+    };
+    painter.rect_filled(screen, CornerRadius::same(4), screen_fill);
+
+    // Top camera dot
+    painter.circle_filled(
+        egui::pos2(rect.center().x, rect.top() + 3.2),
+        1.3,
+        frame_color.gamma_multiply(0.7),
+    );
+}
+
 pub fn status_pill(ui: &mut egui::Ui, name: &str, ok: bool) {
     let color = if ok { ACCENT_GREEN } else { ACCENT_RED };
     badge(
@@ -48,35 +120,45 @@ pub fn primary_btn(ui: &mut egui::Ui, label: &str, bg: Color32, fg: Color32) -> 
     )
 }
 
-pub fn subtle_btn(ui: &mut egui::Ui, label: &str) -> egui::Response {
+pub fn subtle_btn(ui: &mut egui::Ui, label: &str, pal: ThemePalette) -> egui::Response {
     ui.add(
         egui::Button::new(RichText::new(label).size(12.0).color(TEXT_PRIMARY))
-            .fill(BG_PILL)
-            .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
+            .fill(pal.bg_pill)
+            .stroke(Stroke::new(1.0_f32, pal.border_subtle))
             .corner_radius(CornerRadius::same(8))
             .min_size(Vec2::new(0.0, 28.0)),
     )
 }
 
-pub fn action_chip(ui: &mut egui::Ui, label: &str) -> egui::Response {
+pub fn action_chip(ui: &mut egui::Ui, label: &str, pal: ThemePalette) -> egui::Response {
     ui.add(
         egui::Button::new(RichText::new(label).size(12.0).color(TEXT_PRIMARY))
-            .fill(BG_PILL)
-            .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
+            .fill(pal.bg_pill)
+            .stroke(Stroke::new(1.0_f32, pal.border_subtle))
             .corner_radius(CornerRadius::same(8))
             .min_size(Vec2::new(0.0, 30.0)),
     )
 }
 
-pub fn pill_choice<T: PartialEq + Copy>(ui: &mut egui::Ui, current: &mut T, value: T, label: &str) {
+pub fn pill_choice<T: PartialEq + Copy>(
+    ui: &mut egui::Ui,
+    current: &mut T,
+    value: T,
+    label: &str,
+    pal: ThemePalette,
+) {
     let selected = *current == value;
     let fill = if selected {
-        ACCENT_CYAN.gamma_multiply(0.22)
+        pal.accent.gamma_multiply(0.22)
     } else {
-        BG_PILL
+        pal.bg_pill
     };
-    let stroke = if selected { ACCENT_CYAN } else { BORDER_SUBTLE };
-    let text_color = if selected { ACCENT_CYAN } else { TEXT_MUTED };
+    let stroke = if selected {
+        pal.accent
+    } else {
+        pal.border_subtle
+    };
+    let text_color = if selected { pal.accent } else { TEXT_MUTED };
     let btn = egui::Button::new(RichText::new(label).size(12.0).strong().color(text_color))
         .fill(fill)
         .stroke(Stroke::new(1.0_f32, stroke))
@@ -125,7 +207,7 @@ pub fn toggle_switch(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
     response
 }
 
-pub fn battery_bar(ui: &mut egui::Ui, pct: u8) {
+pub fn battery_bar(ui: &mut egui::Ui, pct: u8, pal: ThemePalette) {
     let color = if pct > 50 {
         ACCENT_GREEN
     } else if pct > 20 {
@@ -137,7 +219,7 @@ pub fn battery_bar(ui: &mut egui::Ui, pct: u8) {
         ui.label(RichText::new("Battery").size(11.0).color(TEXT_MUTED));
         let desired = Vec2::new((ui.available_width() - 42.0).max(80.0), 6.0);
         let (rect, _) = ui.allocate_exact_size(desired, Sense::hover());
-        ui.painter().rect_filled(rect, 3.0, BG_PILL);
+        ui.painter().rect_filled(rect, 3.0, pal.bg_pill);
         let fill_w = rect.width() * (f32::from(pct.min(100)) / 100.0);
         let fill_rect = Rect::from_min_size(rect.min, Vec2::new(fill_w, rect.height()));
         ui.painter().rect_filled(fill_rect, 3.0, color);
@@ -150,7 +232,13 @@ pub fn battery_bar(ui: &mut egui::Ui, pct: u8) {
     });
 }
 
-pub fn styled_input_row(ui: &mut egui::Ui, text: &mut String, hint: &str, btn_label: &str) -> bool {
+pub fn styled_input_row(
+    ui: &mut egui::Ui,
+    text: &mut String,
+    hint: &str,
+    btn_label: &str,
+    pal: ThemePalette,
+) -> bool {
     let mut triggered = false;
     let total_w = ui.available_width();
     let btn_w = 92.0_f32;
@@ -159,8 +247,8 @@ pub fn styled_input_row(ui: &mut egui::Ui, text: &mut String, hint: &str, btn_la
 
     ui.horizontal(|ui| {
         egui::Frame::new()
-            .fill(BG_INPUT)
-            .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
+            .fill(pal.bg_input)
+            .stroke(Stroke::new(1.0_f32, pal.border_subtle))
             .corner_radius(CornerRadius::same(8))
             .inner_margin(egui::Margin::symmetric(10, 7))
             .show(ui, |ui| {
@@ -182,7 +270,7 @@ pub fn styled_input_row(ui: &mut egui::Ui, text: &mut String, hint: &str, btn_la
                 .strong()
                 .color(Color32::BLACK),
         )
-        .fill(ACCENT_CYAN)
+        .fill(pal.accent)
         .corner_radius(CornerRadius::same(8))
         .min_size(Vec2::new(btn_w, 32.0));
         if ui.add(btn).clicked() {

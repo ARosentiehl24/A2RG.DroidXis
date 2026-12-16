@@ -1,4 +1,4 @@
-use super::theme::{TEXT_MUTED, TEXT_PRIMARY};
+use super::theme::{TEXT_MUTED, TEXT_PRIMARY, ThemePalette};
 use super::widgets::{card_frame, section_title, styled_input_row};
 use crate::BgJob;
 use crate::adb;
@@ -7,12 +7,13 @@ use eframe::egui::{self, RichText};
 pub fn render(
     ui: &mut egui::Ui,
     manual_ip: &mut String,
+    pal: ThemePalette,
     on_status: &mut dyn FnMut(String, bool),
     on_bg: &mut dyn FnMut(BgJob),
 ) {
     section_title(ui, "CONNECT VIA IP ADDRESS");
     ui.add_space(8.0);
-    card_frame(false).show(ui, |ui| {
+    card_frame(false, pal).show(ui, |ui| {
         ui.set_min_width(ui.available_width());
         ui.label(
             RichText::new(
@@ -22,7 +23,7 @@ pub fn render(
             .color(TEXT_MUTED),
         );
         ui.add_space(10.0);
-        if styled_input_row(ui, manual_ip, "192.168.80.45:5555", "Connect")
+        if styled_input_row(ui, manual_ip, "192.168.80.45:5555", "Connect", pal)
             && !manual_ip.trim().is_empty()
         {
             let target = manual_ip.trim().to_string();
@@ -34,7 +35,7 @@ pub fn render(
     ui.add_space(14.0);
     section_title(ui, "HOW 1-CLICK WI-FI WORKS");
     ui.add_space(8.0);
-    card_frame(false).show(ui, |ui| {
+    card_frame(false, pal).show(ui, |ui| {
         ui.set_min_width(ui.available_width());
         ui.label(
             RichText::new(

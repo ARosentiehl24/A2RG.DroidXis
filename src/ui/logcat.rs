@@ -1,8 +1,9 @@
 use super::theme::{
-    ACCENT_AMBER, ACCENT_CYAN, ACCENT_GREEN, ACCENT_RED, BG_INPUT, BORDER_SUBTLE, TEXT_MUTED,
-    TEXT_PRIMARY,
+    ACCENT_AMBER, ACCENT_GREEN, ACCENT_RED, TEXT_MUTED, TEXT_PRIMARY, ThemePalette,
 };
-use super::widgets::{badge, card_frame, pill_choice, primary_btn, section_title, subtle_btn};
+use super::widgets::{
+    card_frame, pill_choice, primary_btn, pulsing_badge, section_title, subtle_btn,
+};
 use crate::BgJob;
 use crate::logcat::{self, LogLevel, LogcatManager};
 use eframe::egui::{self, Color32, CornerRadius, RichText, Stroke};
@@ -15,6 +16,7 @@ pub struct LogcatTabCtx<'a> {
     pub search_filter: &'a mut String,
     pub min_level: &'a mut LogLevel,
     pub auto_scroll: &'a mut bool,
+    pub pal: ThemePalette,
     pub on_status: &'a mut dyn FnMut(String, bool),
     pub on_bg: &'a mut dyn FnMut(BgJob),
 }
@@ -31,7 +33,7 @@ fn render_header(ui: &mut egui::Ui, ctx: &mut LogcatTabCtx<'_>) {
     ui.horizontal(|ui| {
         section_title(ui, "ADB LOGCAT CONSOLE");
         if let Some(ref pid) = ctx.logcat.active_pid {
-            badge(ui, &format!("PID {pid}"), ACCENT_GREEN);
+            pulsing_badge(ui, &format!("PID {pid}"), ACCENT_GREEN);
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
@@ -55,11 +57,11 @@ fn render_header(ui: &mut egui::Ui, ctx: &mut LogcatTabCtx<'_>) {
                 });
             }
 
-            if subtle_btn(ui, &format!("{TRASH} Clear")).clicked() {
+            if subtle_btn(ui, &format!("{TRASH} Clear"), ctx.pal).clicked() {
                 ctx.logcat.clear();
             }
 
-            if subtle_btn(ui, &format!("{COPY} Copy")).clicked() {
+            if subtle_btn(ui, &format!("{COPY} Copy"), ctx.pal).clicked() {
                 let filtered = visible_entries(ctx);
                 let count = filtered.len();
                 let joined = filtered
@@ -71,7 +73,7 @@ fn render_header(ui: &mut egui::Ui, ctx: &mut LogcatTabCtx<'_>) {
                 (ctx.on_status)(format!("Copied {count} log lines"), false);
             }
 
-            if subtle_btn(ui, &format!("{FLOPPY_DISK} Save")).clicked() {
+            if subtle_btn(ui, &format!("{FLOPPY_DISK} Save"), ctx.pal).clicked() {
                 let dump: Vec<String> = visible_entries(ctx)
                     .into_iter()
                     .map(|e| e.raw.clone())
@@ -83,7 +85,7 @@ fn render_header(ui: &mut egui::Ui, ctx: &mut LogcatTabCtx<'_>) {
             }
 
             if let Some(ser) = ctx.selected_serial
-                && subtle_btn(ui, &format!("{CROSSHAIR} Foreground App")).clicked()
+                && subtle_btn(ui, &format!("{CROSSHAIR} Foreground App"), ctx.pal).clicked()
             {
                 let serial = ser.to_string();
                 (ctx.on_status)("Detecting foreground package...".to_string(), false);
@@ -96,7 +98,7 @@ fn render_header(ui: &mut egui::Ui, ctx: &mut LogcatTabCtx<'_>) {
 }
 
 fn render_filters_card(ui: &mut egui::Ui, ctx: &mut LogcatTabCtx<'_>) {
-    card_frame(false).show(ui, |ui| {
+    card_frame(false, ctx.pal).show(ui, |ui| {
         ui.set_min_width(ui.available_width());
         let half_w = ((ui.available_width() - 12.0) / 2.0).max(160.0);
 
@@ -107,8 +109,15 @@ fn render_filters_card(ui: &mut egui::Ui, ctx: &mut LogcatTabCtx<'_>) {
                 ctx.package_filter,
                 half_w,
                 "Package (e.g. com.a2rg.myapp)",
+                ctx.pal,
             );
-            input_box(ui, ctx.search_filter, half_w, "Search tag or message...");
+            input_box(
+                ui,
+                ctx.search_filter,
+                half_w,
+                "Search tag or message...",
+                ctx.pal,
+            );
         });
 
         ui.add_space(10.0);
@@ -122,7 +131,7 @@ fn render_filters_card(ui: &mut egui::Ui, ctx: &mut LogcatTabCtx<'_>) {
                 LogLevel::Warn,
                 LogLevel::Error,
             ] {
-                pill_choice(ui, ctx.min_level, level, level.label());
+                pill_choice(ui, ctx.min_level, level, level.label(), ctx.pal);
             }
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -162,8 +171,8 @@ fn render_console(ui: &mut egui::Ui, ctx: &LogcatTabCtx<'_>) {
     let filtered = visible_entries(ctx);
 
     egui::Frame::new()
-        .fill(BG_INPUT)
-        .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
+        .fill(ctx.pal.bg_input)
+        .stroke(Stroke::new(1.0_f32, ctx.pal.border_subtle))
         .corner_radius(CornerRadius::same(10))
         .inner_margin(egui::Margin::same(12))
         .show(ui, |ui| {
@@ -176,7 +185,7 @@ fn render_console(ui: &mut egui::Ui, ctx: &LogcatTabCtx<'_>) {
                 .show(ui, |ui| {
                     ui.set_min_width(ui.available_width());
                     for entry in &filtered {
-                        let color = level_color(entry.level);
+                        let color = level_color(entry.level, ctx.pal.accent);
                         ui.label(
                             RichText::new(&entry.raw)
                                 .monospace()
@@ -197,10 +206,10 @@ fn render_console(ui: &mut egui::Ui, ctx: &LogcatTabCtx<'_>) {
         });
 }
 
-fn input_box(ui: &mut egui::Ui, text: &mut String, width: f32, hint: &str) {
+fn input_box(ui: &mut egui::Ui, text: &mut String, width: f32, hint: &str, pal: ThemePalette) {
     egui::Frame::new()
-        .fill(BG_INPUT)
-        .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
+        .fill(pal.bg_input)
+        .stroke(Stroke::new(1.0_f32, pal.border_subtle))
         .corner_radius(CornerRadius::same(8))
         .inner_margin(egui::Margin::symmetric(10, 7))
         .show(ui, |ui| {
@@ -214,12 +223,12 @@ fn input_box(ui: &mut egui::Ui, text: &mut String, width: f32, hint: &str) {
         });
 }
 
-const fn level_color(level: LogLevel) -> Color32 {
+const fn level_color(level: LogLevel, debug_accent: Color32) -> Color32 {
     match level {
         LogLevel::Error => ACCENT_RED,
         LogLevel::Warn => ACCENT_AMBER,
         LogLevel::Info => ACCENT_GREEN,
-        LogLevel::Debug => ACCENT_CYAN,
+        LogLevel::Debug => debug_accent,
         LogLevel::Verbose => TEXT_PRIMARY,
     }
 }

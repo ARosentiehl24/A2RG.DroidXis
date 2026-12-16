@@ -1,16 +1,18 @@
-use super::theme::{ACCENT_AMBER, ACCENT_CYAN, ACCENT_GREEN, ACCENT_RED, TEXT_MUTED, TEXT_PRIMARY};
+use super::theme::{
+    ACCENT_AMBER, ACCENT_GREEN, ACCENT_RED, TEXT_MUTED, TEXT_PRIMARY, ThemePalette,
+};
 use super::widgets::{
-    action_chip, badge, battery_bar, card_frame, primary_btn, section_title, styled_input_row,
-    subtle_btn,
+    action_chip, badge, battery_bar, card_frame, phone_silhouette, primary_btn, pulsing_badge,
+    section_title, styled_input_row, subtle_btn,
 };
 use crate::BgJob;
 use crate::adb::{self, DeviceInfo};
 use crate::config::MirrorConfig;
 use crate::scrcpy_mgr::ScrcpyManager;
-use eframe::egui::{self, Color32, CornerRadius, RichText, Vec2};
+use eframe::egui::{self, Color32, RichText, Vec2};
 use egui_phosphor::regular::{
-    ARROW_CLOCKWISE, ARROW_LEFT, CAMERA, CLIPBOARD_TEXT, DEVICE_MOBILE, HOUSE, PLAY, POWER,
-    SPEAKER_HIGH, SPEAKER_LOW, SQUARES_FOUR, STOP, SUN, WIFI_HIGH,
+    ARROW_CLOCKWISE, ARROW_LEFT, CAMERA, CLIPBOARD_TEXT, HOUSE, PLAY, POWER, SPEAKER_HIGH,
+    SPEAKER_LOW, SQUARES_FOUR, STOP, SUN, WIFI_HIGH,
 };
 
 /// Context passed into the Devices tab for dispatching background ADB actions.
@@ -22,6 +24,7 @@ pub struct DevicesTabCtx<'a> {
     pub scrcpy_ok: bool,
     pub text_input: &'a mut String,
     pub url_input: &'a mut String,
+    pub pal: ThemePalette,
     pub on_refresh: &'a mut dyn FnMut(),
     pub on_status: &'a mut dyn FnMut(String, bool),
     pub on_bg: &'a mut dyn FnMut(BgJob),
@@ -32,10 +35,10 @@ pub fn render(ui: &mut egui::Ui, ctx: &mut DevicesTabCtx<'_>) {
         section_title(ui, "CONNECTED DEVICES");
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
-            if subtle_btn(ui, &format!("{ARROW_CLOCKWISE} Scan")).clicked() {
+            if subtle_btn(ui, &format!("{ARROW_CLOCKWISE} Scan"), ctx.pal).clicked() {
                 (ctx.on_refresh)();
             }
-            if subtle_btn(ui, &format!("{ARROW_CLOCKWISE} Restart ADB")).clicked() {
+            if subtle_btn(ui, &format!("{ARROW_CLOCKWISE} Restart ADB"), ctx.pal).clicked() {
                 (ctx.on_status)("Restarting ADB server...".to_string(), false);
                 (ctx.on_bg)(Box::new(adb::restart_server));
             }
@@ -48,7 +51,7 @@ pub fn render(ui: &mut egui::Ui, ctx: &mut DevicesTabCtx<'_>) {
     ui.add_space(8.0);
 
     if ctx.devices.is_empty() {
-        render_empty_state(ui);
+        render_empty_state(ui, ctx.pal);
     } else {
         for dev in ctx.devices {
             render_device_card(ui, dev, ctx);
@@ -61,8 +64,8 @@ pub fn render(ui: &mut egui::Ui, ctx: &mut DevicesTabCtx<'_>) {
     }
 }
 
-fn render_empty_state(ui: &mut egui::Ui) {
-    card_frame(false).show(ui, |ui| {
+fn render_empty_state(ui: &mut egui::Ui, pal: ThemePalette) {
+    card_frame(false, pal).show(ui, |ui| {
         ui.set_min_width(ui.available_width());
         ui.vertical_centered(|ui| {
             ui.add_space(22.0);
@@ -88,23 +91,10 @@ fn render_device_card(ui: &mut egui::Ui, dev: &DeviceInfo, ctx: &mut DevicesTabC
     let is_running = ctx.scrcpy.is_running(&dev.serial);
     let online = dev.state == "device";
 
-    card_frame(is_selected).show(ui, |ui| {
+    card_frame(is_selected, ctx.pal).show(ui, |ui| {
         ui.set_min_width(ui.available_width());
         ui.horizontal(|ui| {
-            let (tile_bg, glyph_color) = if is_running {
-                (ACCENT_GREEN.gamma_multiply(0.18), ACCENT_GREEN)
-            } else if online {
-                (ACCENT_CYAN.gamma_multiply(0.14), ACCENT_CYAN)
-            } else {
-                (ACCENT_AMBER.gamma_multiply(0.14), ACCENT_AMBER)
-            };
-            egui::Frame::new()
-                .fill(tile_bg)
-                .corner_radius(CornerRadius::same(10))
-                .inner_margin(egui::Margin::symmetric(11, 9))
-                .show(ui, |ui| {
-                    ui.label(RichText::new(DEVICE_MOBILE).size(20.0).color(glyph_color));
-                });
+            phone_silhouette(ui, online, is_running, ctx.pal);
 
             ui.add_space(6.0);
             ui.vertical(|ui| {
@@ -125,13 +115,13 @@ fn render_device_card(ui: &mut egui::Ui, dev: &DeviceInfo, ctx: &mut DevicesTabC
                         ui,
                         if dev.is_wireless { "Wi-Fi" } else { "USB" },
                         if dev.is_wireless {
-                            ACCENT_CYAN
+                            ctx.pal.accent
                         } else {
                             ACCENT_GREEN
                         },
                     );
                     if is_running {
-                        badge(ui, "LIVE", ACCENT_GREEN);
+                        pulsing_badge(ui, "LIVE", ACCENT_GREEN);
                     } else if !online {
                         badge(ui, &dev.state, ACCENT_AMBER);
                     }
@@ -161,7 +151,7 @@ fn render_device_card(ui: &mut egui::Ui, dev: &DeviceInfo, ctx: &mut DevicesTabC
 
         if let Some(bat) = dev.battery_pct {
             ui.add_space(10.0);
-            battery_bar(ui, bat);
+            battery_bar(ui, bat, ctx.pal);
         }
     });
 }
@@ -191,14 +181,14 @@ fn render_device_actions(
     }
 
     if dev.is_wireless {
-        if subtle_btn(ui, "Disconnect").clicked() {
+        if subtle_btn(ui, "Disconnect", ctx.pal).clicked() {
             let ser = dev.serial.clone();
             ctx.scrcpy.stop(&ser);
             (ctx.on_bg)(Box::new(move || adb::disconnect_wireless(&ser)));
         }
     } else if online
         && let Some(ip) = dev.wifi_ip.clone()
-        && subtle_btn(ui, &format!("{WIFI_HIGH} Wi-Fi")).clicked()
+        && subtle_btn(ui, &format!("{WIFI_HIGH} Wi-Fi"), ctx.pal).clicked()
     {
         let ser = dev.serial.clone();
         (ctx.on_status)(format!("Enabling Wi-Fi ADB on {ip}:5555..."), false);
@@ -210,7 +200,7 @@ fn render_quick_controls(ui: &mut egui::Ui, serial: &str, ctx: &mut DevicesTabCt
     ui.add_space(6.0);
     section_title(ui, "QUICK CONTROLS");
     ui.add_space(8.0);
-    card_frame(false).show(ui, |ui| {
+    card_frame(false, ctx.pal).show(ui, |ui| {
         ui.set_min_width(ui.available_width());
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
@@ -223,7 +213,7 @@ fn render_quick_controls(ui: &mut egui::Ui, serial: &str, ctx: &mut DevicesTabCt
                 (format!("{SPEAKER_LOW} Vol -"), "25"),
                 (format!("{SPEAKER_HIGH} Vol +"), "24"),
             ] {
-                if action_chip(ui, &label).clicked() {
+                if action_chip(ui, &label, ctx.pal).clicked() {
                     let ser = serial.to_string();
                     let kc = code.to_string();
                     (ctx.on_bg)(Box::new(move || {
@@ -232,7 +222,7 @@ fn render_quick_controls(ui: &mut egui::Ui, serial: &str, ctx: &mut DevicesTabCt
                 }
             }
 
-            if action_chip(ui, &format!("{CAMERA} Screenshot")).clicked() {
+            if action_chip(ui, &format!("{CAMERA} Screenshot"), ctx.pal).clicked() {
                 let ser = serial.to_string();
                 (ctx.on_status)("Capturing screenshot...".to_string(), false);
                 (ctx.on_bg)(Box::new(move || {
@@ -240,7 +230,7 @@ fn render_quick_controls(ui: &mut egui::Ui, serial: &str, ctx: &mut DevicesTabCt
                 }));
             }
 
-            if action_chip(ui, &format!("{CLIPBOARD_TEXT} Paste PC")).clicked() {
+            if action_chip(ui, &format!("{CLIPBOARD_TEXT} Paste PC"), ctx.pal).clicked() {
                 let ser = serial.to_string();
                 (ctx.on_status)("Pasting PC clipboard to phone...".to_string(), false);
                 (ctx.on_bg)(Box::new(move || {
@@ -256,6 +246,7 @@ fn render_quick_controls(ui: &mut egui::Ui, serial: &str, ctx: &mut DevicesTabCt
             ctx.text_input,
             "Type text to send directly to phone...",
             "Send Text",
+            ctx.pal,
         ) && !ctx.text_input.trim().is_empty()
         {
             let txt = ctx.text_input.clone();
@@ -272,6 +263,7 @@ fn render_quick_controls(ui: &mut egui::Ui, serial: &str, ctx: &mut DevicesTabCt
             ctx.url_input,
             "https://... or myapp://... — open URL / Deep Link",
             "Open URI",
+            ctx.pal,
         ) && !ctx.url_input.trim().is_empty()
         {
             let url = ctx.url_input.clone();

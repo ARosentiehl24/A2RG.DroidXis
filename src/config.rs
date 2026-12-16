@@ -1,6 +1,27 @@
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
+
+/// Selectable visual themes for `DroidXis`.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub enum AppTheme {
+    #[default]
+    Midnight,
+    OneUiDark,
+    CyberEmerald,
+}
+
+impl AppTheme {
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Midnight => "Midnight",
+            Self::OneUiDark => "One UI Dark",
+            Self::CyberEmerald => "Cyber Emerald",
+        }
+    }
+}
 
 /// Quick-select presets for mirroring quality vs. latency.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,11 +42,20 @@ impl StreamPreset {
     }
 }
 
+/// Per-device video settings saved by ADB serial.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DeviceProfile {
+    pub max_size: u32,
+    pub max_fps: u32,
+    pub bitrate_mbps: u32,
+}
+
 /// Persistent user preferences for mirroring and UI options.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct MirrorConfig {
+    pub theme: AppTheme,
     pub always_on_top: bool,
     pub stay_awake: bool,
     pub turn_screen_off: bool,
@@ -36,11 +66,13 @@ pub struct MirrorConfig {
     pub bitrate_mbps: u32,
     pub show_emulators: bool,
     pub record_on_mirror: bool,
+    pub device_profiles: BTreeMap<String, DeviceProfile>,
 }
 
 impl Default for MirrorConfig {
     fn default() -> Self {
         Self {
+            theme: AppTheme::Midnight,
             always_on_top: true,
             stay_awake: true,
             turn_screen_off: false,
@@ -51,6 +83,7 @@ impl Default for MirrorConfig {
             bitrate_mbps: 12,
             show_emulators: false,
             record_on_mirror: false,
+            device_profiles: BTreeMap::new(),
         }
     }
 }
@@ -74,6 +107,30 @@ impl MirrorConfig {
                 self.max_fps = 60;
                 self.bitrate_mbps = 24;
             }
+        }
+    }
+
+    /// Saves the current video settings as the profile for `serial`.
+    pub fn save_device_profile(&mut self, serial: &str) {
+        self.device_profiles.insert(
+            serial.to_string(),
+            DeviceProfile {
+                max_size: self.max_size,
+                max_fps: self.max_fps,
+                bitrate_mbps: self.bitrate_mbps,
+            },
+        );
+    }
+
+    /// Applies the saved profile for `serial` if one exists. Returns `true` if applied.
+    pub fn apply_device_profile(&mut self, serial: &str) -> bool {
+        if let Some(prof) = self.device_profiles.get(serial) {
+            self.max_size = prof.max_size;
+            self.max_fps = prof.max_fps;
+            self.bitrate_mbps = prof.bitrate_mbps;
+            true
+        } else {
+            false
         }
     }
 
@@ -127,8 +184,21 @@ mod tests {
     }
 
     #[test]
+    fn per_device_profiles_roundtrip() {
+        let mut cfg = MirrorConfig::default();
+        cfg.apply_preset(StreamPreset::HighQuality);
+        cfg.save_device_profile("R5CX14V14JD");
+
+        cfg.apply_preset(StreamPreset::LowLatency);
+        assert!(cfg.apply_device_profile("R5CX14V14JD"));
+        assert_eq!((cfg.max_size, cfg.max_fps, cfg.bitrate_mbps), (0, 60, 24));
+        assert!(!cfg.apply_device_profile("UNKNOWN"));
+    }
+
+    #[test]
     fn roundtrip_json_preserves_fields() {
         let cfg = MirrorConfig {
+            theme: AppTheme::OneUiDark,
             turn_screen_off: true,
             bitrate_mbps: 16,
             ..Default::default()
