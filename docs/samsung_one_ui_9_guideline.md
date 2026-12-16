@@ -49,3 +49,34 @@ Real design tokens extracted directly via ADB + `aapt2` (no root) from `SecSetti
 - **Medium / Large:** `18sp` / `17sp`
 - **Menu:** `16sp`
 - **Body (`body_1`):** `14sp`
+
+## 5. Component & Widget Specifications (Extracted from `SecSettings.apk`)
+
+### Buttons (`sesl_btn_*` / `sesl_button_*`)
+- **Shape:** Full pill (`20dp–26dp` corner radius), **no border stroke**.
+- **Primary CTA:** Fill `#387AFF`, text `#FCFCFF`.
+- **Secondary / Neutral (Dark):** Fill `#3A3A3D` (`sesl_gray_D5`), text `#FCFCFF`.
+- **Secondary / Neutral (Light):** Fill `#E4E4E7` (`sesl_gray_L6`), text `#010102`.
+- **Destructive Action:** Text `sesl_functional_red` (transparent or soft-tinted pill).
+
+### Text Inputs & Search Bars (`sesl_edit_text_*`, `sesl_search_view_*`)
+- **Standard Input:** Minimalist bottom-line or borderless container (avoid heavy 1px boxes).
+  - Dark: text `#FAFAFF`, hint & unfocused underline `#999999`, disabled `#454545`.
+  - Light: text `#010102`, hint & unfocused underline `#8C8C91`, disabled `#BEBEBE`.
+- **Search Bar:** Pill container, preferred height `64dp` (bottom-anchored search bar `72dp`), icon `24dp`, text `17sp` (with background) or `21sp` (inline).
+
+### Switches & Toggles (`sesl_switch_*`)
+- **Track width:** `32dp` (`sesl_switch_width`), rounded pill.
+- **Off state:** Transparent/dark track with subtle stroke (`#8C8C8C` light, `#8F8F8F` dark); disabled track `#6699999E` (light) / `#66636368` (dark).
+- **On state:** Track filled `#387AFF`, solid circular white thumb (`#FCFCFF`).
+
+### Chips (`sesl_chip_*`)
+- **Fill:** `#E4E4E7` (light) / `#3A3A3D` (dark), pill radius, no outline stroke.
+
+### Floating Bottom Navigation & Panes (`sesl_bottom_navigation_*`, `sesl_floating_pane_*`)
+- **Floating Nav Bar:** Elevated pill container over content with subtle shadow (`#14000000`) and translucent blur (`#1AFFFFFF` dark).
+- **Floating Pane (Dark):** `#CC17171A` (no blur fallback).
+
+### Dialogs (`sesl_dialog_*`)
+- **Container:** `26dp` rounded corners, `24dp` inner padding (`sesl_dialog_padding`), blur tint `#0D000000`.
+- **Buttons:** Side-by-side text pills at the bottom separated by subtle vertical hairlines; destructive actions use functional red.
