@@ -12,15 +12,13 @@ pub fn render(
     on_status: &mut dyn FnMut(String, bool),
 ) {
     // Theme Selector
-    ui.horizontal(|ui| {
-        section_title(ui, "APPEARANCE & THEME");
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            for theme in [
-                AppTheme::CyberEmerald,
-                AppTheme::OneUiDark,
-                AppTheme::Midnight,
-            ] {
+    section_title(ui, "APPEARANCE & THEME");
+    ui.add_space(8.0);
+    card_frame(false, pal).show(ui, |ui| {
+        ui.set_min_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
+            for theme in AppTheme::ALL {
                 pill_choice(ui, &mut cfg.theme, theme, theme.label(), pal);
             }
         });

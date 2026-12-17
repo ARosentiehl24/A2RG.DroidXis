@@ -10,15 +10,48 @@ pub enum AppTheme {
     Midnight,
     OneUiDark,
     CyberEmerald,
+    Vercel,
+    GitHubDark,
+    GoogleMaterial,
+    Dracula,
+    CatppuccinMocha,
+    TokyoNight,
+    Nord,
+    GruvboxDark,
+    Linear,
 }
 
 impl AppTheme {
+    pub const ALL: [Self; 12] = [
+        Self::Midnight,
+        Self::OneUiDark,
+        Self::CyberEmerald,
+        Self::Vercel,
+        Self::GitHubDark,
+        Self::GoogleMaterial,
+        Self::Dracula,
+        Self::CatppuccinMocha,
+        Self::TokyoNight,
+        Self::Nord,
+        Self::GruvboxDark,
+        Self::Linear,
+    ];
+
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
             Self::Midnight => "Midnight",
             Self::OneUiDark => "One UI Dark",
             Self::CyberEmerald => "Cyber Emerald",
+            Self::Vercel => "Vercel",
+            Self::GitHubDark => "GitHub",
+            Self::GoogleMaterial => "Google Material",
+            Self::Dracula => "Dracula",
+            Self::CatppuccinMocha => "Catppuccin",
+            Self::TokyoNight => "Tokyo Night",
+            Self::Nord => "Nord",
+            Self::GruvboxDark => "Gruvbox",
+            Self::Linear => "Linear",
         }
     }
 }

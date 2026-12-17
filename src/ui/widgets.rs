@@ -268,7 +268,7 @@ pub fn styled_input_row(
             RichText::new(btn_label)
                 .size(12.5)
                 .strong()
-                .color(Color32::BLACK),
+                .color(pal.accent_fg),
         )
         .fill(pal.accent)
         .corner_radius(CornerRadius::same(8))
