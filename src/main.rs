@@ -12,7 +12,9 @@ use adb::DeviceInfo;
 use config::MirrorConfig;
 use dev_tools::ReverseRule;
 use eframe::egui::{self, Color32, CornerRadius, RichText, Stroke, Vec2};
-use egui_phosphor::regular::{DEVICE_MOBILE, IMAGE, PACKAGE, SLIDERS, TERMINAL_WINDOW, WIFI_HIGH};
+use egui_phosphor::regular::{
+    DEVICE_MOBILE, GEAR, IMAGE, PACKAGE, SLIDERS, TERMINAL_WINDOW, WIFI_HIGH,
+};
 use error::DroidXisError;
 use logcat::{LogLevel, LogcatManager};
 use scrcpy_mgr::ScrcpyManager;
@@ -37,6 +39,7 @@ enum NavTab {
     Gallery,
     Stream,
     Wireless,
+    Settings,
 }
 
 enum BgResult {
@@ -312,6 +315,7 @@ impl DroidXisApp {
                     (NavTab::Gallery, format!("{IMAGE}  Gallery")),
                     (NavTab::Stream, format!("{SLIDERS}  Stream")),
                     (NavTab::Wireless, format!("{WIFI_HIGH}  Wi-Fi ADB")),
+                    (NavTab::Settings, format!("{GEAR}  Settings")),
                 ] {
                     if nav_item(ui, self.tab == tab, &label, pal) {
                         self.tab = tab;
@@ -451,6 +455,7 @@ impl DroidXisApp {
                             &mut on_status,
                             &mut on_bg,
                         ),
+                        NavTab::Settings => ui::settings::render(ui, &mut self.cfg, pal),
                     }
                 });
             });

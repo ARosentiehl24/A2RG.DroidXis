@@ -1,6 +1,6 @@
 use super::theme::{TEXT_MUTED, ThemePalette};
 use super::widgets::{card_frame, pill_choice, section_title, subtle_btn, toggle_row};
-use crate::config::{AppTheme, MirrorConfig, StreamPreset};
+use crate::config::{MirrorConfig, StreamPreset};
 use eframe::egui::{self, RichText, Vec2};
 use egui_phosphor::regular::FLOPPY_DISK;
 
@@ -11,20 +11,6 @@ pub fn render(
     pal: ThemePalette,
     on_status: &mut dyn FnMut(String, bool),
 ) {
-    // Theme Selector
-    section_title(ui, "APPEARANCE & THEME");
-    ui.add_space(8.0);
-    card_frame(false, pal).show(ui, |ui| {
-        ui.set_min_width(ui.available_width());
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
-            for theme in AppTheme::ALL {
-                pill_choice(ui, &mut cfg.theme, theme, theme.label(), pal);
-            }
-        });
-    });
-
-    ui.add_space(12.0);
     ui.horizontal(|ui| {
         section_title(ui, "QUICK PRESETS");
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

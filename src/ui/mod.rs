@@ -2,6 +2,7 @@ pub mod apps;
 pub mod devices;
 pub mod gallery;
 pub mod logcat;
+pub mod settings;
 pub mod stream;
 pub mod theme;
 pub mod widgets;
