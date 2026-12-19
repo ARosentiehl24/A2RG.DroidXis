@@ -23,7 +23,7 @@ Modern, lightweight **Rust** desktop controller & launcher for **Android mirrori
 
 ## Install
 
-GitHub Actions builds and packages each desktop target in the same repository. Download the archive for your operating system and architecture from the workflow's **Artifacts** section.
+Download the package for your operating system and architecture from [GitHub Releases](https://github.com/ARosentiehl24/A2RG.DroidXis/releases). GitHub Actions also builds and packages each desktop target in the same repository, with development builds available in the workflow's **Artifacts** section.
 
 | Platform | Artifact | Dependencies |
 | --- | --- | --- |
