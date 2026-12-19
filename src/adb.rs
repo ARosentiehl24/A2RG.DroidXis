@@ -1,6 +1,6 @@
 use crate::error::DroidXisError;
+use crate::platform;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Metadata for a connected Android device discovered via ADB.
@@ -36,11 +36,17 @@ impl DeviceInfo {
     }
 }
 
-/// Checks if `adb` and `scrcpy` binaries are available in `PATH`.
+/// Checks that the discovered `adb` and `scrcpy` tools execute successfully.
 #[must_use]
 pub fn check_binaries() -> (bool, bool) {
-    let adb_ok = Command::new("adb").arg("version").output().is_ok();
-    let scrcpy_ok = Command::new("scrcpy").arg("--version").output().is_ok();
+    let adb_ok = platform::adb_command()
+        .arg("version")
+        .output()
+        .is_ok_and(|out| out.status.success());
+    let scrcpy_ok = platform::scrcpy_command()
+        .arg("--version")
+        .output()
+        .is_ok_and(|out| out.status.success());
     (adb_ok, scrcpy_ok)
 }
 
@@ -69,7 +75,7 @@ fn parse_devices_lines(stdout: &str) -> Vec<(String, String, String)> {
 
 /// Queries all connected ADB devices and enriches online devices with metadata.
 pub fn list_devices() -> Result<Vec<DeviceInfo>, DroidXisError> {
-    let out = Command::new("adb")
+    let out = platform::adb_command()
         .args(["devices", "-l"])
         .output()
         .map_err(|source| DroidXisError::CommandIo { cmd: "adb", source })?;
@@ -134,7 +140,7 @@ pub fn list_devices() -> Result<Vec<DeviceInfo>, DroidXisError> {
 }
 
 fn getprop(serial: &str, key: &str) -> String {
-    Command::new("adb")
+    platform::adb_command()
         .args(["-s", serial, "shell", "getprop", key])
         .output()
         .map_or_default(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
@@ -152,7 +158,7 @@ fn parse_battery_level(text: &str) -> Option<u8> {
 }
 
 fn get_battery_level(serial: &str) -> Option<u8> {
-    let out = Command::new("adb")
+    let out = platform::adb_command()
         .args(["-s", serial, "shell", "dumpsys", "battery"])
         .output()
         .ok()?;
@@ -171,7 +177,7 @@ fn parse_wlan_ip(text: &str) -> Option<String> {
 }
 
 fn get_wifi_ip(serial: &str) -> Option<String> {
-    let out = Command::new("adb")
+    let out = platform::adb_command()
         .args([
             "-s", serial, "shell", "ip", "-f", "inet", "addr", "show", "wlan0",
         ])
@@ -190,7 +196,7 @@ fn capitalize_first(s: &str) -> String {
 
 /// Switches a USB-connected device to TCP/IP mode (port 5555) and connects wirelessly.
 pub fn connect_wireless(serial: &str, ip: &str) -> Result<String, DroidXisError> {
-    let tcpip = Command::new("adb")
+    let tcpip = platform::adb_command()
         .args(["-s", serial, "tcpip", "5555"])
         .output()
         .map_err(|source| DroidXisError::CommandIo { cmd: "adb", source })?;
@@ -216,7 +222,7 @@ pub fn connect_ip(raw_target: &str) -> Result<String, DroidXisError> {
     } else {
         format!("{trimmed}:5555")
     };
-    let conn = Command::new("adb")
+    let conn = platform::adb_command()
         .args(["connect", &target])
         .output()
         .map_err(|source| DroidXisError::CommandIo { cmd: "adb", source })?;
@@ -237,7 +243,7 @@ pub fn connect_ip(raw_target: &str) -> Result<String, DroidXisError> {
 
 /// Disconnects a wireless ADB target (`ip:port`).
 pub fn disconnect_wireless(serial: &str) -> Result<String, DroidXisError> {
-    let out = Command::new("adb")
+    let out = platform::adb_command()
         .args(["disconnect", serial])
         .output()
         .map_err(|source| DroidXisError::CommandIo { cmd: "adb", source })?;
@@ -246,8 +252,8 @@ pub fn disconnect_wireless(serial: &str) -> Result<String, DroidXisError> {
 
 /// Restarts the local ADB daemon (`adb kill-server && adb start-server`).
 pub fn restart_server() -> Result<String, DroidXisError> {
-    let _ = Command::new("adb").arg("kill-server").output();
-    let out = Command::new("adb")
+    let _ = platform::adb_command().arg("kill-server").output();
+    let out = platform::adb_command()
         .arg("start-server")
         .output()
         .map_err(|source| DroidXisError::CommandIo { cmd: "adb", source })?;
@@ -263,7 +269,7 @@ pub fn restart_server() -> Result<String, DroidXisError> {
 
 /// Sends an Android hardware/navigation keyevent to the device.
 pub fn send_keyevent(serial: &str, keycode: &str) -> Result<(), DroidXisError> {
-    let out = Command::new("adb")
+    let out = platform::adb_command()
         .args(["-s", serial, "shell", "input", "keyevent", keycode])
         .output()
         .map_err(|source| DroidXisError::CommandIo { cmd: "adb", source })?;
@@ -280,7 +286,7 @@ pub fn send_keyevent(serial: &str, keycode: &str) -> Result<(), DroidXisError> {
 /// Sends text input to the currently focused Android field.
 pub fn send_text(serial: &str, text: &str) -> Result<(), DroidXisError> {
     let escaped = text.replace(' ', "%s");
-    let out = Command::new("adb")
+    let out = platform::adb_command()
         .args(["-s", serial, "shell", "input", "text", &escaped])
         .output()
         .map_err(|source| DroidXisError::CommandIo { cmd: "adb", source })?;
@@ -294,26 +300,6 @@ pub fn send_text(serial: &str, text: &str) -> Result<(), DroidXisError> {
     }
 }
 
-/// Reads plain text from the desktop clipboard (`wl-paste` on Wayland, `xclip` on X11).
-pub fn read_pc_clipboard() -> Result<String, DroidXisError> {
-    if let Ok(out) = Command::new("wl-paste").arg("--no-newline").output()
-        && out.status.success()
-    {
-        return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
-    }
-    if let Ok(out) = Command::new("xclip")
-        .args(["-o", "-selection", "clipboard"])
-        .output()
-        && out.status.success()
-    {
-        return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
-    }
-    Err(DroidXisError::CommandFailed {
-        cmd: "clipboard",
-        detail: "install wl-clipboard or xclip to paste from PC".to_string(),
-    })
-}
-
 /// Opens a URL or Android Deep Link (e.g. `https://...` or `myapp://...`) on the device.
 pub fn open_url(serial: &str, url: &str) -> Result<String, DroidXisError> {
     let trimmed = url.trim();
@@ -322,7 +308,7 @@ pub fn open_url(serial: &str, url: &str) -> Result<String, DroidXisError> {
             "URI must include a scheme (e.g. https:// or myapp://)".to_string(),
         ));
     }
-    let out = Command::new("adb")
+    let out = platform::adb_command()
         .args([
             "-s",
             serial,
@@ -346,20 +332,17 @@ pub fn open_url(serial: &str, url: &str) -> Result<String, DroidXisError> {
     }
 }
 
-/// Captures a PNG screenshot from the device into `~/Pictures/`.
+/// Captures a PNG screenshot in the native Pictures folder.
 pub fn take_screenshot(serial: &str) -> Result<PathBuf, DroidXisError> {
-    let pictures = std::env::var_os("HOME").map_or_else(
-        || PathBuf::from("/tmp"),
-        |h| PathBuf::from(h).join("Pictures"),
-    );
-    let _ = std::fs::create_dir_all(&pictures);
+    let pictures = platform::pictures_dir();
+    platform::ensure_dir(&pictures)?;
 
     let ts = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
     let dest = pictures.join(format!("DroidXis_{ts}.png"));
 
-    let out = Command::new("adb")
+    let out = platform::adb_command()
         .args(["-s", serial, "exec-out", "screencap", "-p"])
         .output()
         .map_err(|source| DroidXisError::CommandIo { cmd: "adb", source })?;
@@ -375,7 +358,7 @@ pub fn take_screenshot(serial: &str) -> Result<PathBuf, DroidXisError> {
 
 /// Installs an `.apk` file onto the device (`adb install -r`).
 pub fn install_apk(serial: &str, apk_path: &Path) -> Result<String, DroidXisError> {
-    let out = Command::new("adb")
+    let out = platform::adb_command()
         .args(["-s", serial, "install", "-r"])
         .arg(apk_path)
         .output()
@@ -403,7 +386,7 @@ pub fn push_file(serial: &str, file_path: &Path) -> Result<String, DroidXisError
         .file_name()
         .map_or_else(|| "file".to_string(), |n| n.to_string_lossy().into_owned());
     let remote = format!("/sdcard/Download/{fname}");
-    let out = Command::new("adb")
+    let out = platform::adb_command()
         .args(["-s", serial, "push"])
         .arg(file_path)
         .arg(&remote)

@@ -1,8 +1,8 @@
 use crate::config::MirrorConfig;
 use crate::error::DroidXisError;
+use crate::platform;
 use std::collections::HashMap;
-use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Tracks active `scrcpy` child processes keyed by ADB device serial.
@@ -44,7 +44,7 @@ impl ScrcpyManager {
             return Ok("Already mirroring".to_string());
         }
 
-        let mut cmd = Command::new("scrcpy");
+        let mut cmd = platform::scrcpy_command();
         cmd.args([
             "-s",
             serial,
@@ -76,11 +76,8 @@ impl ScrcpyManager {
 
         let mut record_note = String::new();
         if cfg.record_on_mirror {
-            let videos = std::env::var_os("HOME").map_or_else(
-                || PathBuf::from("/tmp"),
-                |h| PathBuf::from(h).join("Videos"),
-            );
-            let _ = std::fs::create_dir_all(&videos);
+            let videos = platform::videos_dir();
+            platform::ensure_dir(&videos)?;
             let ts = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs());
@@ -89,7 +86,7 @@ impl ScrcpyManager {
             record_note = format!(" (recording to {})", rec_path.display());
         }
 
-        if cfg.wayland_x11_fix {
+        if cfg!(target_os = "linux") && cfg.wayland_x11_fix {
             cmd.env("SDL_VIDEODRIVER", "x11");
         }
 

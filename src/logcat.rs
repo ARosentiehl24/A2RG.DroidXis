@@ -1,7 +1,8 @@
 use crate::error::DroidXisError;
+use crate::platform;
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 
@@ -109,7 +110,7 @@ impl LogcatManager {
         };
         self.active_pid.clone_from(&pid);
 
-        let mut cmd = Command::new("adb");
+        let mut cmd = platform::adb_command();
         cmd.args(["-s", serial, "logcat", "-v", "threadtime", "-T", "150"]);
         if let Some(ref p) = pid {
             cmd.args(["--pid", p]);
@@ -187,13 +188,10 @@ impl Drop for LogcatManager {
     }
 }
 
-/// Exports formatted logcat lines to `~/Documents/DroidXis_<pkg>_<ts>.log`.
+/// Exports formatted logcat lines to the native Documents folder.
 pub fn export_logs(lines: &[String], package: &str) -> Result<std::path::PathBuf, DroidXisError> {
-    let docs = std::env::var_os("HOME").map_or_else(
-        || std::path::PathBuf::from("/tmp"),
-        |h| std::path::PathBuf::from(h).join("Documents"),
-    );
-    let _ = std::fs::create_dir_all(&docs);
+    let docs = platform::documents_dir();
+    platform::ensure_dir(&docs)?;
 
     let ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -225,7 +223,7 @@ pub fn export_logs(lines: &[String], package: &str) -> Result<std::path::PathBuf
 /// Resolves the current PID of `package` via `adb shell pidof -s <package>`.
 #[must_use]
 pub fn resolve_package_pid(serial: &str, package: &str) -> Option<String> {
-    let out = Command::new("adb")
+    let out = platform::adb_command()
         .args(["-s", serial, "shell", "pidof", "-s", package])
         .output()
         .ok()?;
@@ -239,7 +237,7 @@ pub fn resolve_package_pid(serial: &str, package: &str) -> Option<String> {
 
 /// Detects the foreground app package name on `serial` via `dumpsys window`.
 pub fn detect_foreground_package(serial: &str) -> Result<String, DroidXisError> {
-    let out = Command::new("adb")
+    let out = platform::adb_command()
         .args(["-s", serial, "shell", "dumpsys", "window"])
         .output()
         .map_err(|source| DroidXisError::CommandIo { cmd: "adb", source })?;

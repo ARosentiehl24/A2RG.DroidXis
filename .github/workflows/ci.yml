@@ -2,24 +2,68 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    name: ${{ matrix.platform }}-${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-22.04, platform: linux, arch: x64, target: x86_64-unknown-linux-gnu }
+          - { runner: windows-2025, platform: windows, arch: x64, target: x86_64-pc-windows-msvc }
+          - { runner: windows-11-arm, platform: windows, arch: arm64, target: aarch64-pc-windows-msvc }
+          - { runner: macos-15-intel, platform: macos, arch: x64, target: x86_64-apple-darwin }
+          - { runner: macos-15, platform: macos, arch: arm64, target: aarch64-apple-darwin }
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+          targets: ${{ matrix.target }}
       - name: Install Linux GUI dev libraries
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libxkbcommon-dev libwayland-dev libgl1-mesa-dev libgtk-3-dev
+      - name: Set macOS deployment target
+        if: runner.os == 'macOS'
+        run: echo 'MACOSX_DEPLOYMENT_TARGET=11.0' >> "$GITHUB_ENV"
       - run: cargo fmt --check
-      - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test
+      - run: cargo clippy --locked --all-targets --target ${{ matrix.target }} -- -D warnings
+      - run: cargo test --locked --target ${{ matrix.target }}
+      - run: cargo build --locked --release --target ${{ matrix.target }}
+      - name: Get application version
+        shell: bash
+        run: |
+          version=$(cargo metadata --locked --no-deps --format-version 1 | python -c 'import json, sys; print(json.load(sys.stdin)["packages"][0]["version"])')
+          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Package Linux
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash packaging/linux/package.sh "target/${{ matrix.target }}/release/droidxis" "$APP_VERSION"
+      - name: Package Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./packaging/windows/package.ps1 -Binary "target/${{ matrix.target }}/release/droidxis.exe" -Version $env:APP_VERSION -Architecture ${{ matrix.arch }}
+      - name: Package macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        run: bash packaging/macos/package.sh "target/${{ matrix.target }}/release/droidxis" "$APP_VERSION" "${{ matrix.arch }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: droidxis-${{ matrix.platform }}-${{ matrix.arch }}
+          path: |
+            dist/*.AppImage
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.msi
+            dist/*.dmg
+          if-no-files-found: error

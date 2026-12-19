@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=DroidXis
+Comment=Android Mirror & Control via scrcpy and ADB
+Exec=droidxis
+Icon=droidxis
+Terminal=false
+Categories=Utility;
+StartupWMClass=DroidXis

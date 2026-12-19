@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleExecutable</key><string>droidxis</string>
+    <key>CFBundleIdentifier</key><string>com.a2rg.droidxis</string>
+    <key>CFBundleName</key><string>DroidXis</string>
+    <key>CFBundleDisplayName</key><string>DroidXis</string>
+    <key>CFBundleIconFile</key><string>droidxis</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>VERSION</string>
+    <key>CFBundleVersion</key><string>VERSION</string>
+    <key>LSMinimumSystemVersion</key><string>11.0</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSDocumentsFolderUsageDescription</key><string>DroidXis exports Android device logs to Documents.</string>
+</dict>
+</plist>

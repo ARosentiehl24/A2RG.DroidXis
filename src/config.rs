@@ -1,7 +1,7 @@
+use crate::platform;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::PathBuf;
 
 /// Selectable visual themes for `DroidXis`.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -110,7 +110,7 @@ impl Default for MirrorConfig {
             stay_awake: true,
             turn_screen_off: false,
             enable_audio: true,
-            wayland_x11_fix: true,
+            wayland_x11_fix: cfg!(target_os = "linux"),
             max_size: 1280,
             max_fps: 60,
             bitrate_mbps: 12,
@@ -167,19 +167,10 @@ impl MirrorConfig {
         }
     }
 
-    fn config_path() -> Option<PathBuf> {
-        std::env::var_os("HOME").map(|h| {
-            PathBuf::from(h)
-                .join(".config")
-                .join("droidxis")
-                .join("config.json")
-        })
-    }
-
-    /// Loads config from `~/.config/droidxis/config.json`, falling back to defaults.
+    /// Loads preferences from the native configuration directory.
     #[must_use]
     pub fn load() -> Self {
-        let Some(path) = Self::config_path() else {
+        let Some(path) = platform::config_path() else {
             return Self::default();
         };
         let Ok(raw) = fs::read_to_string(path) else {
@@ -188,9 +179,9 @@ impl MirrorConfig {
         serde_json::from_str(&raw).unwrap_or_default()
     }
 
-    /// Saves config to `~/.config/droidxis/config.json`.
+    /// Saves preferences in the native configuration directory.
     pub fn save(&self) {
-        let Some(path) = Self::config_path() else {
+        let Some(path) = platform::config_path() else {
             return;
         };
         if let Some(parent) = path.parent() {

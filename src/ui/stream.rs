@@ -53,8 +53,10 @@ pub fn render(
                 toggle_row(ui, "Forward device audio", &mut cfg.enable_audio);
                 ui.end_row();
 
-                toggle_row(ui, "Wayland / NVIDIA X11 fix", &mut cfg.wayland_x11_fix);
-                toggle_row(ui, "Record MP4 to ~/Videos", &mut cfg.record_on_mirror);
+                if cfg!(target_os = "linux") {
+                    toggle_row(ui, "Wayland / NVIDIA X11 fix", &mut cfg.wayland_x11_fix);
+                }
+                toggle_row(ui, "Record MP4", &mut cfg.record_on_mirror);
                 ui.end_row();
             });
     });

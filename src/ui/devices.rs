@@ -8,6 +8,7 @@ use super::widgets::{
 use crate::BgJob;
 use crate::adb::{self, DeviceInfo};
 use crate::config::MirrorConfig;
+use crate::platform;
 use crate::scrcpy_mgr::ScrcpyManager;
 use eframe::egui::{self, Color32, RichText, Vec2};
 use egui_phosphor::regular::{
@@ -234,7 +235,7 @@ fn render_quick_controls(ui: &mut egui::Ui, serial: &str, ctx: &mut DevicesTabCt
                 let ser = serial.to_string();
                 (ctx.on_status)("Pasting PC clipboard to phone...".to_string(), false);
                 (ctx.on_bg)(Box::new(move || {
-                    let clip = adb::read_pc_clipboard()?;
+                    let clip = platform::read_clipboard()?;
                     adb::send_text(&ser, &clip).map(|()| "Clipboard sent to device".to_string())
                 }));
             }

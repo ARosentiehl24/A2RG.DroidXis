@@ -1,9 +1,9 @@
 use super::theme::{ACCENT_RED, TEXT_MUTED, TEXT_PRIMARY, ThemePalette};
 use super::widgets::{badge, card_frame, section_title, subtle_btn};
+use crate::platform;
 use eframe::egui::{self, RichText};
 use egui_phosphor::regular::{ARROW_CLOCKWISE, COPY, FILM_STRIP, FOLDER_OPEN, IMAGE, TRASH};
 use std::path::PathBuf;
-use std::process::Command;
 use std::time::SystemTime;
 
 /// Captured screenshot or video recording produced by `DroidXis`.
@@ -16,18 +16,12 @@ pub struct MediaItem {
     pub modified: SystemTime,
 }
 
-/// Scans `~/Pictures/` and `~/Videos/` for `DroidXis_*` captures, sorted newest first.
+/// Scans native media folders for `DroidXis_*` captures, sorted newest first.
 #[must_use]
 pub fn scan_captures() -> Vec<MediaItem> {
     let mut items = Vec::new();
-    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
-        return items;
-    };
-
-    for (dir, is_video, ext) in [
-        (home.join("Pictures"), false, "png"),
-        (home.join("Videos"), true, "mp4"),
-    ] {
+    for (dir, is_video) in platform::capture_dirs() {
+        let ext = if is_video { "mp4" } else { "png" };
         let Ok(entries) = std::fs::read_dir(dir) else {
             continue;
         };
@@ -69,10 +63,23 @@ pub fn render(
             if subtle_btn(ui, &format!("{ARROW_CLOCKWISE} Refresh"), pal).clicked() {
                 *items = scan_captures();
             }
-            if subtle_btn(ui, &format!("{FOLDER_OPEN} Pictures"), pal).clicked()
-                && let Some(home) = std::env::var_os("HOME").map(PathBuf::from)
-            {
-                let _ = Command::new("xdg-open").arg(home.join("Pictures")).spawn();
+            for (label, dir) in [
+                ("Pictures", platform::pictures_dir()),
+                ("Videos", platform::videos_dir()),
+            ] {
+                if subtle_btn(ui, &format!("{FOLDER_OPEN} {label}"), pal).clicked() {
+                    let result = platform::ensure_dir(&dir).and_then(|()| {
+                        platform::open_path(&dir).map_err(|source| {
+                            crate::error::DroidXisError::CommandIo {
+                                cmd: "open",
+                                source,
+                            }
+                        })
+                    });
+                    if let Err(err) = result {
+                        on_status(format!("Failed to open: {err}"), true);
+                    }
+                }
             }
         });
     });
@@ -122,7 +129,7 @@ pub fn render(
                                 on_status(format!("Copied path: {p}"), false);
                             }
                             if subtle_btn(ui, &format!("{FOLDER_OPEN} Open"), pal).clicked()
-                                && let Err(e) = Command::new("xdg-open").arg(&item.path).spawn()
+                                && let Err(e) = platform::open_path(&item.path)
                             {
                                 on_status(format!("Failed to open: {e}"), true);
                             }

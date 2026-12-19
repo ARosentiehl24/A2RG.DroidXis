@@ -1,4 +1,5 @@
 use crate::config::AppTheme;
+use crate::platform;
 use eframe::egui::{self, Color32, FontData, FontDefinitions, FontFamily};
 
 pub const ACCENT_GREEN: Color32 = Color32::from_rgb(16, 185, 129);
@@ -166,10 +167,7 @@ impl ThemePalette {
 pub fn init_fonts(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
 
-    for path in [
-        "/usr/share/fonts/noto/NotoSans-Regular.ttf",
-        "/usr/share/fonts/TTF/Inter-Regular.ttf",
-    ] {
+    for path in platform::font_paths() {
         if let Ok(bytes) = std::fs::read(path) {
             fonts
                 .font_data

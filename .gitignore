@@ -1,4 +1,6 @@
 /target
+/dist
 Cargo.lock
+!/Cargo.lock
 *.log
 .DS_Store

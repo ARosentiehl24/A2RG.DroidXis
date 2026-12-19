@@ -1,10 +1,12 @@
 #![warn(clippy::all, clippy::pedantic)]
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod adb;
 mod config;
 mod dev_tools;
 mod error;
 mod logcat;
+mod platform;
 mod scrcpy_mgr;
 mod ui;
 

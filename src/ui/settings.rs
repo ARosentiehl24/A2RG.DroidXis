@@ -1,6 +1,7 @@
 use super::theme::{TEXT_MUTED, ThemePalette};
 use super::widgets::{card_frame, pill_choice, section_title, toggle_row};
 use crate::config::{AppTheme, MirrorConfig};
+use crate::platform;
 use eframe::egui::{self, RichText, Vec2};
 
 pub fn render(ui: &mut egui::Ui, cfg: &mut MirrorConfig, pal: ThemePalette) {
@@ -28,9 +29,12 @@ pub fn render(ui: &mut egui::Ui, cfg: &mut MirrorConfig, pal: ThemePalette) {
         );
         ui.add_space(8.0);
         ui.label(
-            RichText::new("Preferences are saved automatically to ~/.config/droidxis/config.json")
-                .size(11.5)
-                .color(TEXT_MUTED),
+            RichText::new(platform::config_path().map_or_else(
+                || "Preferences directory unavailable".to_string(),
+                |path| format!("Preferences: {}", path.display()),
+            ))
+            .size(11.5)
+            .color(TEXT_MUTED),
         );
     });
 }

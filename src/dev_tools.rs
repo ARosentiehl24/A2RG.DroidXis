@@ -1,5 +1,5 @@
 use crate::error::DroidXisError;
-use std::process::Command;
+use crate::platform;
 
 /// Represents an active `adb reverse` port forwarding rule.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -10,7 +10,7 @@ pub struct ReverseRule {
 
 /// Lists third-party user-installed Android package names sorted alphabetically.
 pub fn list_user_packages(serial: &str) -> Result<Vec<String>, DroidXisError> {
-    let out = Command::new("adb")
+    let out = platform::adb_command()
         .args(["-s", serial, "shell", "pm", "list", "packages", "-3"])
         .output()
         .map_err(|source| DroidXisError::CommandIo { cmd: "adb", source })?;
@@ -37,7 +37,7 @@ fn parse_packages(stdout: &str) -> Vec<String> {
 
 /// Launches an app's default launcher activity via `monkey`.
 pub fn launch_app(serial: &str, package: &str) -> Result<String, DroidXisError> {
-    let out = Command::new("adb")
+    let out = platform::adb_command()
         .args([
             "-s",
             serial,
@@ -75,7 +75,7 @@ pub fn clear_app_data(serial: &str, package: &str) -> Result<String, DroidXisErr
 
 /// Uninstalls an app package from the device.
 pub fn uninstall_app(serial: &str, package: &str) -> Result<String, DroidXisError> {
-    let out = Command::new("adb")
+    let out = platform::adb_command()
         .args(["-s", serial, "uninstall", package])
         .output()
         .map_err(|source| DroidXisError::CommandIo { cmd: "adb", source })?;
@@ -96,7 +96,7 @@ pub fn uninstall_app(serial: &str, package: &str) -> Result<String, DroidXisErro
 
 /// Lists active `adb reverse` port mappings on `serial`.
 pub fn list_reverse_ports(serial: &str) -> Result<Vec<ReverseRule>, DroidXisError> {
-    let out = Command::new("adb")
+    let out = platform::adb_command()
         .args(["-s", serial, "reverse", "--list"])
         .output()
         .map_err(|source| DroidXisError::CommandIo { cmd: "adb", source })?;
@@ -133,7 +133,7 @@ pub fn add_reverse_port(
 ) -> Result<String, DroidXisError> {
     let dev = format!("tcp:{device_port}");
     let loc = format!("tcp:{local_port}");
-    let out = Command::new("adb")
+    let out = platform::adb_command()
         .args(["-s", serial, "reverse", &dev, &loc])
         .output()
         .map_err(|source| DroidXisError::CommandIo { cmd: "adb", source })?;
@@ -149,7 +149,7 @@ pub fn add_reverse_port(
 
 /// Removes a `tcp:<device_port>` reverse rule from `serial`.
 pub fn remove_reverse_port(serial: &str, device_spec: &str) -> Result<String, DroidXisError> {
-    let out = Command::new("adb")
+    let out = platform::adb_command()
         .args(["-s", serial, "reverse", "--remove", device_spec])
         .output()
         .map_err(|source| DroidXisError::CommandIo { cmd: "adb", source })?;
@@ -202,7 +202,7 @@ pub fn set_dark_mode(serial: &str, dark: bool) -> Result<String, DroidXisError> 
 }
 
 fn run_adb_shell(serial: &str, args: &[&str], cmd_name: &'static str) -> Result<(), DroidXisError> {
-    let mut cmd = Command::new("adb");
+    let mut cmd = platform::adb_command();
     cmd.args(["-s", serial, "shell"]).args(args);
     let out = cmd
         .output()

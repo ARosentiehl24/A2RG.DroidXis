@@ -1,0 +1,28 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+    <Package Name="DroidXis" Manufacturer="A2RG" Version="$(var.Version)"
+             UpgradeCode="EFD9AE90-E6A4-42DE-B9A0-D092615A6213" Scope="perMachine">
+        <MajorUpgrade DowngradeErrorMessage="A newer version of DroidXis is already installed." />
+        <MediaTemplate EmbedCab="yes" />
+        <Icon Id="DroidXisIcon" SourceFile="assets/droidxis.ico" />
+        <Property Id="ARPPRODUCTICON" Value="DroidXisIcon" />
+
+        <StandardDirectory Id="ProgramFiles64Folder">
+            <Directory Id="INSTALLFOLDER" Name="DroidXis">
+                <Component Id="DroidXisExecutable" Guid="*">
+                    <File Id="DroidXisExe" Source="$(var.Binary)" KeyPath="yes">
+                        <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="DroidXis"
+                                  WorkingDirectory="INSTALLFOLDER" Icon="DroidXisIcon" Advertise="yes" />
+                    </File>
+                </Component>
+                <Component Id="DroidXisLicense" Guid="*">
+                    <File Source="LICENSE" KeyPath="yes" />
+                </Component>
+            </Directory>
+        </StandardDirectory>
+
+        <Feature Id="Main" Title="DroidXis" Level="1">
+            <ComponentRef Id="DroidXisExecutable" />
+            <ComponentRef Id="DroidXisLicense" />
+        </Feature>
+    </Package>
+</Wix>
